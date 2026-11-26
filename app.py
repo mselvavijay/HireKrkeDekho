@@ -8,9 +8,8 @@ from fastapi.responses import HTMLResponse, Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from database import engine, Base, init_db
-from routers import career, auth, race
+from routers import career, auth, race, interview
 from data.seo_catalog import JOB_PAGES, ROADMAP_PAGES
-
 import time
 from collections import defaultdict
 from fastapi.middleware.cors import CORSMiddleware
@@ -100,6 +99,7 @@ if STATIC_DIR.exists():
 app.include_router(auth.router)
 app.include_router(career.router)
 app.include_router(race.router)
+app.include_router(interview.router)
 
 @app.get("/", response_class=HTMLResponse)
 def home():

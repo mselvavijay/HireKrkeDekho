@@ -1,0 +1,44 @@
+from fastapi import APIRouter, UploadFile, File, HTTPException, status
+from fastapi.responses import JSONResponse
+
+router = APIRouter()
+
+MAX_SIZE = 5 * 1024 * 1024  # 5 MiB strict upper bound
+
+@router.post("/interview/upload-resume", response_class=JSONResponse)
+async def upload_resume(file: UploadFile = File(...)):
+    # Read up to MAX_SIZE+1 bytes to enforce strict limit without loading the entire file.
+    content = await file.read(MAX_SIZE + 1)
+    if len(content) == 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty file")
+    if len(content) > MAX_SIZE:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                            detail="File too large (max 5 MiB)")
+    # Validate file extension before extraction.
+    allowed_ext = {"pdf", "docx", "txt"}
+    fname = file.filename or ""
+    ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+    if ext not in allowed_ext:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported file type")
+    # Extract text using the service layer.
+    from services.resume_extractor import extract_text_from_file, normalize_text
+    try:
+        raw_text = extract_text_from_file(file.filename, content)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    cleaned = normalize_text(raw_text)
+    if not cleaned:
+        detail = (
+            "This PDF contains no readable text (it may be a scanned or image-only document). "
+            "Please upload a text-based PDF, DOCX, or TXT file."
+            if ext == "pdf"
+            else "No readable text found in the uploaded file."
+        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+    return {
+        "success": True,
+        "filename": file.filename,
+        "file_type": ext,
+        "extracted_text": cleaned,
+        "character_count": len(cleaned),
+    }

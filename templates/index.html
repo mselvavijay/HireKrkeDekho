@@ -383,13 +383,25 @@
                                     <span class="prompt-card-sub">Explore remote-first openings in India</span>
                                 </button>
                             </div>
+
+                            <!-- Dedicated Mock Interview CTA -->
+                            <button class="mock-interview-cta" type="button" id="mock_interview_card"
+                                onclick="openMockInterviewModal()">
+                                <span class="mock-interview-cta-text">
+                                    <span class="prompt-card-title">Mock Interview</span>
+                                    <span class="prompt-card-sub">Practice interviews personalized using your resume</span>
+                                </span>
+                                <svg class="mock-interview-cta-arrow" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </button>
                         </div>
 
                         <!-- Messages Stream (Thread) -->
                         <div class="messages-container" id="messages_stream"></div>
                     </div>
 
-                    <!-- 5. COMPOSER (Pinned at bottom of center column) -->
+
                     <div class="composer-container">
                         <div class="composer-surface-bar">
                             
@@ -860,7 +872,33 @@
             <div id="race_leaderboard_rows" class="leaderboard-rows" aria-live="polite"></div>
             <p class="race-status">Ranked by score, then total time, then earliest finish.</p>
         </div>
-    </div>    <div class="modal-overlay" id="premium_modal_overlay" role="dialog" aria-modal="true" aria-labelledby="premium_modal_title">
+    </div>    <div class="modal-overlay" id="mock_interview_modal_overlay" role="dialog" aria-modal="true" aria-labelledby="mock_interview_modal_title" onclick="if (event.target === this) closeMockInterviewModal()">
+        <div class="auth-modal mock-interview-modal">
+            <div class="modal-header">
+                <div>
+                    <h3 class="modal-title" id="mock_interview_modal_title">Mock Interview Setup</h3>
+                    <p class="mock-interview-desc">Upload your resume to personalize your interview preparation. Supported formats: PDF, DOCX, and TXT.</p>
+                </div>
+                <button class="btn-modal-close" type="button" onclick="closeMockInterviewModal()" aria-label="Close">&times;</button>
+            </div>
+            <div class="mock-interview-body">
+                <div class="resume-upload-box">
+                    <label class="resume-file-dropzone" for="resume_file_input">
+                        <input type="file" id="resume_file_input" accept=".pdf,.docx,.txt" class="resume-file-input" />
+                        <span class="resume-file-prompt">Choose a resume file (PDF, DOCX, or TXT)</span>
+                        <span id="resume_filename" class="resume-filename">No file selected</span>
+                    </label>
+                    <button type="button" id="resume_upload_btn" class="btn-resume btn-resume-full">Upload Resume</button>
+                </div>
+                <div id="resume_status" class="resume-status" aria-live="polite"></div>
+                <details id="resume_extracted_details" class="resume-extracted-details" hidden>
+                    <summary class="resume-extracted-summary">View extracted resume text</summary>
+                    <pre id="resume_extracted" class="resume-extracted"></pre>
+                </details>
+            </div>
+        </div>
+    </div>
+    <div class="modal-overlay" id="premium_modal_overlay" role="dialog" aria-modal="true" aria-labelledby="premium_modal_title">
         <div class="auth-modal" style="max-width: 460px;">
             <div class="modal-header">
                 <div>
