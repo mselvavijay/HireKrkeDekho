@@ -707,11 +707,24 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                             window.open('/race/leaderboard/page', '_blank', 'noopener,noreferrer');
                         };
                     }
-                    if (standingsBtn) standingsBtn.hidden = true;
+                    if (standingsBtn) {
+                        standingsBtn.hidden = false;
+                        standingsBtn.href = '#';
+                        standingsBtn.removeAttribute('target');
+                        standingsBtn.removeAttribute('rel');
+                        standingsBtn.setAttribute('aria-label', 'Challenge a Friend');
+                        standingsBtn.onclick = (e) => {
+                            e.preventDefault();
+                            trackRaceEvent('challenge_friend_clicked', { completed: true });
+                            shareRaceResult();
+                        };
+                        const span = standingsBtn.querySelector('span');
+                        if (span) span.textContent = 'Challenge a Friend';
+                    }
                     if (intro) intro.hidden = true;
                     if (play) play.hidden = true;
                     if (complete) complete.hidden = false;
-                    if (completeText) completeText.textContent = "You've already completed today's contest. View your rank or come back tomorrow for the next contest!";
+                    if (completeText) completeText.innerHTML = "You've already completed today's contest.<br>View your rank or come back tomorrow for the next contest!";
                     if (startBtn) { startBtn.disabled = true; startBtn.textContent = "Contest Completed Today"; }
                 }
             } catch (e) { console.error('Unable to load race status', e); }
