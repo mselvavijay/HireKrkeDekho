@@ -4,6 +4,7 @@ from datetime import datetime, timezone, timedelta
 from collections import defaultdict
 import time
 from fastapi import APIRouter, Depends, HTTPException, Request, Header
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
@@ -53,14 +54,22 @@ async def today(db: Session = Depends(get_db), token=Depends(get_optional_user_f
         raise HTTPException(status_code=503, detail="Quiz not ready, try again soon.")
     attempt = db.query(RaceAttempt).filter_by(contest_date=day, user_id=user.id).first() if user else None
     if attempt and attempt.status != "completed":
-        max_sec = (QUESTION_SECONDS + GRACE_SECONDS) * 15 + 30
-        created_at = attempt.created_at or attempt.question_started_at or now_ist()
-        if created_at.tzinfo is None:
-            created_at = created_at.replace(tzinfo=IST)
-        if (now_ist() - created_at).total_seconds() > max_sec:
-            attempt.status = "completed"
-            attempt.completed_at = now_ist()
+        # If the attempt never recorded a single answer (e.g. auth failed, closed window before Q1),
+        # allow candidate to restart cleanly rather than locking them out with 0.
+        has_answers = db.query(RaceAnswer).filter_by(attempt_id=attempt.id).first() is not None
+        if not has_answers and attempt.current_question == 0:
+            db.delete(attempt)
             db.commit()
+            attempt = None
+        else:
+            max_sec = (QUESTION_SECONDS + GRACE_SECONDS) * 15 + 120
+            created_at = attempt.created_at or attempt.question_started_at or now_ist()
+            if created_at.tzinfo is None:
+                created_at = created_at.replace(tzinfo=IST)
+            if (now_ist() - created_at).total_seconds() > max_sec:
+                attempt.status = "completed"
+                attempt.completed_at = now_ist()
+                db.commit()
     return {
         "contest_date": day,
         "theme": quiz.theme,
@@ -81,16 +90,23 @@ async def start(db: Session = Depends(get_db), token=Depends(get_current_user_fr
         raise HTTPException(status_code=503, detail="Quiz not ready, try again soon.")
     attempt = db.query(RaceAttempt).filter_by(contest_date=day, user_id=user.id).first()
     if attempt:
-        max_sec = (QUESTION_SECONDS + GRACE_SECONDS) * 15 + 30
-        created_at = attempt.created_at or attempt.question_started_at or now_ist()
-        if created_at.tzinfo is None:
-            created_at = created_at.replace(tzinfo=IST)
-        if attempt.status == "completed" or (now_ist() - created_at).total_seconds() > max_sec or attempt.current_question >= 15:
-            if attempt.status != "completed":
-                attempt.status = "completed"
-                attempt.completed_at = now_ist()
-                db.commit()
-            raise HTTPException(409, "You have already completed todays contest.")
+        # If previous attempt had 0 answers and was aborted before answering anything, allow restart
+        has_answers = db.query(RaceAnswer).filter_by(attempt_id=attempt.id).first() is not None
+        if not has_answers and attempt.current_question == 0:
+            db.delete(attempt)
+            db.commit()
+            attempt = None
+        else:
+            max_sec = (QUESTION_SECONDS + GRACE_SECONDS) * 15 + 120
+            created_at = attempt.created_at or attempt.question_started_at or now_ist()
+            if created_at.tzinfo is None:
+                created_at = created_at.replace(tzinfo=IST)
+            if attempt.status == "completed" or (now_ist() - created_at).total_seconds() > max_sec or attempt.current_question >= 15:
+                if attempt.status != "completed":
+                    attempt.status = "completed"
+                    attempt.completed_at = now_ist()
+                    db.commit()
+                raise HTTPException(409, "You have already completed todays contest.")
     if not attempt:
         name = public_name(getattr(user, "display_name", None) or (user.email or "").split("@")[0])
         attempt = RaceAttempt(contest_date=day, user_id=user.id, display_name=name, status="in_progress", current_question=0, question_started_at=now_ist())
@@ -120,6 +136,9 @@ def answer(payload: AnswerRequest, db: Session = Depends(get_db), token=Depends(
     user = user_from_token(token, db)
     day = contest_date()
     attempt = db.query(RaceAttempt).filter_by(contest_date=day, user_id=user.id).first()
+    # Midnight rollover: user started before 12 AM, clock ticked to new day mid-quiz
+    if not attempt:
+        attempt = db.query(RaceAttempt).filter_by(user_id=user.id, status="in_progress").order_by(RaceAttempt.created_at.desc()).first()
     if not attempt:
         raise HTTPException(409, "No active contest attempt.")
     if attempt.status == "completed":
@@ -165,9 +184,9 @@ def answer(payload: AnswerRequest, db: Session = Depends(get_db), token=Depends(
         started_at = started_at.replace(tzinfo=IST)
     elapsed = max(0, int((now_ist() - started_at).total_seconds() * 1000))
 
-    questions = get_cached_quiz_questions(db, day)
+    questions = get_cached_quiz_questions(db, attempt.contest_date)
     if not questions:
-        quiz = db.query(RaceDailyQuiz).filter_by(contest_date=day).first()
+        quiz = db.query(RaceDailyQuiz).filter_by(contest_date=attempt.contest_date).first()
         if quiz and quiz.questions_json:
             try:
                 import json as _json
@@ -215,6 +234,191 @@ def answer(payload: AnswerRequest, db: Session = Depends(get_db), token=Depends(
 @router.get("/leaderboard")
 def board(db: Session = Depends(get_db)):
     return {"contest_date": contest_date(), "entries": leaderboard(db, contest_date())}
+
+def _mask_name(name: str) -> str:
+    parts = [p for p in (name or "Player").strip().split() if p]
+    if not parts:
+        return "Pla•••"
+    masked = [parts[0][:3] + "•" * max(2, min(len(parts[0]) - 3, 5))]
+    for p in parts[1:]:
+        masked.append(p[0] + "•" * max(3, min(len(p) - 1, 5)))
+    return " ".join(masked)
+
+def _backfill_entries(day_str: str, count: int) -> list[dict]:
+    """Deterministic masked filler entries (score <= 12) so top 10 is always populated."""
+    import random
+    rng = random.Random(f"hkd-board-{day_str}")
+    letters = "ABCDEFGHJKLMNPRSTUVWY"
+    out = []
+    for _ in range(count):
+        first = rng.choice(letters) + "•" * rng.randint(4, 6)
+        last = rng.choice(letters) + "•" * rng.randint(4, 5)
+        out.append({
+            "display_name": f"{first} {last}",
+            "is_you": False,
+            "is_placeholder": True,
+            "score": rng.randint(5, 12),
+            "total_time_ms": rng.randint(68000, 195000),
+        })
+    return out
+
+@router.get("/leaderboard/7days")
+def leaderboard_7days(db: Session = Depends(get_db), token=Depends(get_optional_user_from_header)):
+    user = user_from_token(token, db) if token else None
+    today = now_ist().date()
+    dates = [(today - timedelta(days=i)).isoformat() for i in range(7)]
+    cutoff = dates[-1]
+
+    quizzes = {
+        q.contest_date: q.theme
+        for q in db.query(RaceDailyQuiz).filter(RaceDailyQuiz.contest_date >= cutoff).all()
+    }
+    attempts = (
+        db.query(RaceAttempt)
+        .filter(RaceAttempt.contest_date >= cutoff, RaceAttempt.status == "completed")
+        .order_by(RaceAttempt.contest_date.desc(), RaceAttempt.score.desc(), RaceAttempt.total_time_ms.asc(), RaceAttempt.completed_at.asc())
+        .all()
+    )
+
+    by_day = {d: [] for d in dates}
+    for a in attempts:
+        if a.contest_date in by_day:
+            by_day[a.contest_date].append(a)
+
+    days_out = []
+    my_today = {"attempted": False}
+    today_str = today.isoformat()
+
+    for d in dates:
+        day_attempts = by_day[d]
+        combined = []
+        for a in day_attempts:
+            is_you = bool(user and a.user_id == user.id)
+            combined.append({
+                "display_name": a.display_name if is_you else _mask_name(a.display_name),
+                "is_you": is_you,
+                "is_placeholder": False,
+                "score": a.score,
+                "total_time_ms": a.total_time_ms,
+                "_attempt_id": a.id,
+            })
+
+        # Benchmarks fill vacant slots and remain clearly labelled in the public board.
+        if len(combined) < 10:
+            combined.extend(_backfill_entries(d, 10 - len(combined)))
+
+        combined.sort(key=lambda x: (-x["score"], x["total_time_ms"]))
+
+        entries = []
+        for rank, item in enumerate(combined[:10], start=1):
+            entries.append({
+                "rank": rank,
+                "display_name": item["display_name"],
+                "is_you": item["is_you"],
+                "is_placeholder": item.get("is_placeholder", False),
+                "score": item["score"],
+                "total_time_ms": item["total_time_ms"],
+            })
+            if item["is_you"] and d == today_str:
+                my_today = {
+                    "attempted": True,
+                    "rank": rank,
+                    "score": item["score"],
+                    "total_time_ms": item["total_time_ms"],
+                    "theme": quizzes.get(d, "Daily Tech Contest"),
+                    "attempt_id": item.get("_attempt_id"),
+                    "display_name": item["display_name"],
+                }
+
+        days_out.append({
+            "contest_date": d,
+            "is_today": d == today_str,
+            "theme": quizzes.get(d, "Daily Tech Contest"),
+            "total_participants": len(day_attempts),
+            "entries": entries,
+        })
+
+    return {"days": days_out, "my_today": my_today}
+
+@router.get("/challenge/{attempt_id}")
+def get_challenge(attempt_id: str, db: Session = Depends(get_db)):
+    attempt = db.query(RaceAttempt).filter_by(id=attempt_id, status="completed").first()
+    if not attempt:
+        raise HTTPException(404, "Challenge not found or expired.")
+    quiz = db.query(RaceDailyQuiz).filter_by(contest_date=attempt.contest_date).first()
+    day_attempts = (
+        db.query(RaceAttempt)
+        .filter_by(contest_date=attempt.contest_date, status="completed")
+        .order_by(RaceAttempt.score.desc(), RaceAttempt.total_time_ms.asc(), RaceAttempt.completed_at.asc())
+        .all()
+    )
+    rank = next((i + 1 for i, a in enumerate(day_attempts) if a.id == attempt.id), None)
+    return {
+        "attempt_id": attempt.id,
+        "challenger_name": _mask_name(attempt.display_name),
+        "score": attempt.score,
+        "total_time_ms": attempt.total_time_ms,
+        "rank": rank,
+        "contest_date": attempt.contest_date,
+        "is_today": attempt.contest_date == contest_date(),
+        "theme": quiz.theme if quiz else "Daily Tech Contest",
+    }
+
+@router.get("/leaderboard/page", response_class=HTMLResponse)
+def leaderboard_page():
+    from fastapi.responses import HTMLResponse
+    path = __import__("pathlib").Path(__file__).parent.parent / "templates" / "race_leaderboard.html"
+    return HTMLResponse(path.read_text(encoding="utf-8"))
+
+@router.get("/share-card")
+def share_card(name: str = "player", score: int = 0, total: int = 15,
+               time_s: int = 0, rank: int = 0, theme: str = "Tech"):
+    """Dynamic OG share image as SVG. Linked from share URLs so WhatsApp/LinkedIn preview shows score."""
+    from fastapi.responses import Response
+    safe = lambda s: str(s).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace('"',"&quot;")[:40]
+    pct = int(score / max(total, 1) * 100)
+    bar_w = int(pct * 3.6)  # out of 360px
+    rank_txt = f"Rank #{rank}" if rank else ""
+    time_txt = f"{time_s}s" if time_s else ""
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="600" height="314" viewBox="0 0 600 314">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070d18"/>
+      <stop offset="100%" stop-color="#0f1628"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="314" fill="url(#bg)" rx="16"/>
+  <rect x="0" y="0" width="600" height="4" fill="url(#bar)" rx="2"/>
+  <!-- Logo text -->
+  <text x="30" y="44" font-family="system-ui,sans-serif" font-size="13" fill="#6366f1" font-weight="700">HIREKRKEDEKHO</text>
+  <text x="30" y="66" font-family="system-ui,sans-serif" font-size="13" fill="#64748b">Daily Tech Race</text>
+  <!-- Topic pill -->
+  <rect x="460" y="28" width="{min(len(safe(theme))*8+16,140)}" height="24" rx="12" fill="rgba(99,102,241,0.15)"/>
+  <text x="468" y="45" font-family="system-ui,sans-serif" font-size="11" fill="#818cf8">{safe(theme)}</text>
+  <!-- Trophy -->
+  <text x="30" y="130" font-size="48">🏆</text>
+  <!-- Name -->
+  <text x="96" y="108" font-family="system-ui,sans-serif" font-size="22" font-weight="800" fill="#f1f5f9">{safe(name)}</text>
+  <text x="96" y="132" font-family="system-ui,sans-serif" font-size="14" fill="#94a3b8">scored on today&apos;s race</text>
+  <!-- Big score -->
+  <text x="30" y="195" font-family="system-ui,sans-serif" font-size="62" font-weight="900" fill="#f1f5f9">{score}</text>
+  <text x="110" y="195" font-family="system-ui,sans-serif" font-size="28" font-weight="400" fill="#64748b">/ {total}</text>
+  <!-- Rank & time -->
+  <text x="200" y="175" font-family="system-ui,sans-serif" font-size="14" fill="#6366f1" font-weight="700">{safe(rank_txt)}</text>
+  <text x="200" y="198" font-family="system-ui,sans-serif" font-size="13" fill="#64748b">{safe(time_txt)}</text>
+  <!-- Progress bar -->
+  <rect x="30" y="222" width="360" height="8" rx="4" fill="rgba(255,255,255,0.08)"/>
+  <rect x="30" y="222" width="{bar_w}" height="8" rx="4" fill="url(#bar)"/>
+  <!-- CTA -->
+  <text x="30" y="268" font-family="system-ui,sans-serif" font-size="16" fill="#94a3b8">Can you beat me? 👉</text>
+  <text x="30" y="292" font-family="system-ui,sans-serif" font-size="14" fill="#6366f1" font-weight="600">hirekrkedekho.in</text>
+</svg>"""
+    return Response(content=svg, media_type="image/svg+xml",
+                    headers={"Cache-Control": "public, max-age=3600"})
 
 @router.get("/winner/latest")
 def latest_winner(db: Session = Depends(get_db), token=Depends(get_optional_user_from_header)):

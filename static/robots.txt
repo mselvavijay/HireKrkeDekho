@@ -1,10 +1,15 @@
 User-agent: *
 Allow: /
 Allow: /consultation
+Allow: /about
+Allow: /contact
 Allow: /privacy-policy
+Allow: /terms
+Allow: /jobs/
+Allow: /roadmap/
 Allow: /llms.txt
 Disallow: /race/admin
 Disallow: /auth/
 Disallow: /api/
 
-Sitemap: https://hirekrkedekho.vercel.app/sitemap.xml
+Sitemap: https://www.hirekrkedekho.in/sitemap.xml

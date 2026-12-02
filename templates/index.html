@@ -4,22 +4,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="description" content="AI engineering career calibration and daily tech contest with live leaderboards in India.">
+    <meta name="description" content="AI engineering career calibration and daily tech contest with live leaderboards in India. Explore calibrated roles, salaries, roadmaps, and benchmarks.">
     <meta name="google-site-verification" content="Hcw1jcOf2WfOupU1hisl7ycwP5gX7PQ8EYJqZbcO6ys" />
     <meta name="msvalidate.01" content="5E271E0F74B0DBE3C281B0B834E0D541" />
     <!-- OpenGraph (LinkedIn & WhatsApp optimized) -->
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://hirekrkedekho.vercel.app/" />
+    <meta property="og:url" content="https://www.hirekrkedekho.in/" />
     <meta property="og:site_name" content="HireKrkeDekho" />
     <meta property="og:title" content="HireKrkeDekho | AI Career Advisor & Tech Skill Contest" />
     <meta property="og:description" content="AI engineering career calibration and daily tech contest with live leaderboards in India." />
-    <meta property="og:image" content="https://hirekrkedekho.vercel.app/static/og-image.png" />
-    <meta property="og:image:secure_url" content="https://hirekrkedekho.vercel.app/static/og-image.png" />
+    <meta property="og:image" content="https://www.hirekrkedekho.in/static/og-image.png" />
+    <meta property="og:image:secure_url" content="https://www.hirekrkedekho.in/static/og-image.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="HireKrkeDekho AI Career Calibration Platform" />
     <meta name="author" content="HireKrkeDekho" />
+    <link rel="canonical" href="https://www.hirekrkedekho.in/" />
 
     <!-- JSON-LD Structured Data: SoftwareApplication & FAQPage for AI Overviews / Search -->
     <script type="application/ld+json">
@@ -59,14 +60,22 @@
     }
     </script>
     <title>HireKrkeDekho | AI Career Advisor & Tech Skill Contest</title>
+    <!-- Preload critical LCP image for mobile & desktop with responsive WebP -->
+    <link rel="preload" as="image" href="/static/hirekrkedekho-hero-3d-clean.webp" type="image/webp" media="(min-width: 769px)" fetchpriority="high">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Poppins:wght@300;400;500;600;700&display=swap"
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Poppins:wght@500;600;700&display=swap"
         rel="stylesheet">
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="/static/app.css?v=20261118-contest-viewport">
+<link rel="stylesheet" href="/static/app.css?v=20261128-contest-v5">
+<link rel="stylesheet" href="/static/tabs.css?v=20261126-v7">
     <link rel="icon" type="image/png" href="/static/favicon.ico">
     <link rel="shortcut icon" type="image/png" href="/static/favicon.ico">
+    <!-- Vercel Speed Insights -->
+    <script>
+        window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
+    </script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
 </head>
 
 <body>
@@ -78,11 +87,13 @@
             <img class="brand-wordmark" src="/static/hirekrkedekho-logo.png" alt="HireKrkeDekho" width="220" height="36">
         </a>
 
-        <nav class="nav-links" id="site_nav_links">
-            <a href="#how_it_works" class="nav-link" onclick="closeSiteMobileNav()">Tri-Factor Matching</a>
-            <a href="#ai_race" class="nav-link" onclick="closeSiteMobileNav()">Daily Contest</a>
-            <a href="#about_section" class="nav-link" onclick="closeSiteMobileNav()">About</a>
-            
+        <nav class="nav-links tabs-pill-list" id="site_nav_links" aria-label="Primary navigation">
+            <span class="nav-pill-indicator" aria-hidden="true"></span>
+            <a href="/" class="nav-link tabs-pill active" onclick="closeSiteMobileNav()">Home</a>
+            <a href="#how_it_works" class="nav-link tabs-pill" onclick="closeSiteMobileNav()">Tri-Factor Matching</a>
+            <a href="#ai_race" class="nav-link tabs-pill" onclick="closeSiteMobileNav()">Daily Contest</a>
+            <a href="/about" class="nav-link tabs-pill" onclick="closeSiteMobileNav()">About</a>
+            <a href="/careers" class="nav-link tabs-pill" onclick="closeSiteMobileNav()">Careers</a>
         </nav>
 
         <div class="header-actions">
@@ -127,12 +138,12 @@
                 <!-- Left: Headline, Shortened Copy & CTA -->
                 <div class="hero-text-col">
                     <h1 class="hero-title" id="hero_main_title">
-                        <span class="hero-title-line">Architect Your</span>
+                        <span class="hero-title-line">Find Jobs in India</span>
                         <span class="hero-title-line">
-                            <span>Career Leap</span>
-                            <span class="hero-title-accent">With AI</span>
+                            <span>Built Around</span>
+                            <span class="hero-title-accent">Your Skills</span>
                         </span>
-                        <span class="hero-title-subline">Calibrated to Your Exact Tech Stack</span>
+                        <span class="hero-title-subline">With AI, we tailor jobs with your exact tech stack</span>
                     </h1>
 
                     <p class="hero-subtitle">
@@ -163,7 +174,10 @@
 
                             <!-- 3D Team Avatar Centerpiece -->
                             <div class="avatar-3d-bobbing">
-                                <img src="/static/hirekrkedekho-hero-3d-clean.png" alt="HireKrkeDekho Tech Candidate Community" class="hero-3d-avatar-img" width="1040" height="690" loading="eager">
+                                <picture>
+                                    <source srcset="/static/hirekrkedekho-hero-3d-clean.webp" type="image/webp">
+                                    <img src="/static/hirekrkedekho-hero-3d-clean.png" alt="HireKrkeDekho Tech Candidate Community" class="hero-3d-avatar-img" width="1040" height="690" fetchpriority="high" decoding="async">
+                                </picture>
                             </div>
 
                             <!-- Bottom-Left Floating Badge: Join Daily Contest (No placement claims) -->
@@ -197,15 +211,12 @@
                                 <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
                             </svg>
                         </div>
-                        <span class="service-tag">Live Guidance</span>
+                        <span class="service-tag">AI Guidance</span>
                         <div class="service-arrow" aria-hidden="true">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                         </div>
                     </div>
                     <h3 class="service-card-title">Find Jobs by AI Consultation</h3>
-                    <p class="service-card-desc">
-                        Direct 1-on-1 dialogue with our career intelligence model. Uncover hidden openings in India matched to your exact stack and salary bracket.
-                    </p>
                     <div class="service-card-footer">
                         <span class="service-action-label">Launch Advisor</span>
                         <span class="service-indicator-line"></span>
@@ -230,9 +241,6 @@
                         </div>
                     </div>
                     <h3 class="service-card-title">3-Week Action Roadmap</h3>
-                    <p class="service-card-desc">
-                        Laser-focused weekly milestones and role-specific preparation roadmaps with bullet-point execution plans to crack technical rounds.
-                    </p>
                     <div class="service-card-footer">
                         <span class="service-action-label">View Milestones</span>
                         <span class="service-indicator-line"></span>
@@ -253,9 +261,6 @@
                         </div>
                     </div>
                     <h3 class="service-card-title">Daily Ranked Contest</h3>
-                    <p class="service-card-desc">
-                        15 rapid-fire questions, 15 seconds each. Prove your engineering sharpness on the live leaderboard and claim the Daily Champion Card.
-                    </p>
                     <div class="service-card-footer">
                         <span class="service-action-label">Enter Today&apos;s Contest</span>
                         <span class="service-indicator-line"></span>
@@ -266,189 +271,12 @@
         </div>
     </section>
 
-    <!-- Live Interactive Advisory Workspace (Preserved for full-screen consultation) -->
-        <div class="showcase-container-outer consultation-shell" aria-hidden="true">
-            <button class="consultation-close" type="button" onclick="closeConsultation()" aria-label="Close consultation">&times;</button>
-            <!-- The Real Working Workspace Frame -->
-            <div class="workspace-frame">
-                <!-- Mobile Navigation Bar (visible below 1000px) -->
-                <div class="mobile-consultation-bar">
-                    <button class="mobile-menu-btn" type="button" onclick="toggleMobileSidebar()" aria-label="Toggle consultation menu" title="History & New Consultation">
-                        <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
-                    </button>
-                    <div class="mobile-bar-title-wrap">
-                        <div class="hk-bot-avatar" aria-hidden="true">
-                            <img src="/static/bot-logo.png" alt="HK" class="bot-logo-img" width="28" height="28">
-                        </div>
-                        <div class="mobile-bar-title">AI Career Guidance</div>
-                    </div>
-                    <div class="mobile-bar-actions">
-                        <button class="mobile-context-btn" type="button" onclick="toggleMobileContextPanel()" aria-label="Toggle advisor context details" title="Advisor Context">
-                            <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
-                        </button>
-                        <button class="ghost-close-btn" type="button" onclick="closeConsultation()" aria-label="Close consultation">
-                            <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Backdrop overlay for mobile drawer -->
-                <div class="sidebar-backdrop-overlay" id="sidebar_backdrop_overlay" onclick="toggleMobileSidebar()" aria-hidden="true"></div>
-                <div class="context-backdrop-overlay" id="context_backdrop_overlay" onclick="toggleMobileContextPanel()" aria-hidden="true"></div>
-
-                <!-- 1. LEFT RAIL (264px) -->
-                <aside class="frame-sidebar" id="consultation_left_rail">
-                    <div class="rail-header-row">
-                        <!-- Brand Wordmark (links to home page) -->
-                        <a href="/" class="rail-brand-wordmark" onclick="closeConsultation(); return false;" aria-label="HireKrkeDekho Home">
-                            <span class="wm-hire">Hire</span><span class="wm-krke">Krke</span><span class="wm-d">D</span><span class="wm-ekho">ekho</span>
-                        </a>
-                        <button class="rail-drawer-close" type="button" onclick="toggleMobileSidebar()" aria-label="Close menu">&times;</button>
-                    </div>
-
-                    <!-- Outlined New Consultation Button -->
-                    <button class="btn-new-consultation" type="button" onclick="startNewSession()">
-                        <span>New consultation</span>
-                        <svg class="icon icon-sm icon-plus" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-                    </button>
-
-                    <!-- Consultations Section -->
-                    <div class="rail-consultations-section">
-                        <div class="rail-section-label">CONSULTATIONS</div>
-                        <div class="sessions-scroll-area" id="session_list_container">
-                            <div class="session-empty-text">Your past consultations will appear here.</div>
-                        </div>
-                    </div>
-
-                    <!-- Bottom Profile Card -->
-                    <div class="rail-profile-card" id="sidebar_profile_badge" onclick="openProfileModal()" role="button" tabindex="0" aria-label="User Profile">
-                        <div class="profile-avatar-circle" id="sidebar_user_initials">MS</div>
-                        <div class="profile-info-block">
-                            <div class="profile-user-name" id="sidebar_profile_name">Candidate</div>
-                            <div class="profile-synced-label">Profile synced</div>
-                        </div>
-                    </div>
-                </aside>
-
-                <!-- 2. CENTER COLUMN -->
-                <main class="frame-main">
-                    <!-- Center Header -->
-                    <header class="center-chat-header">
-                        <div class="bot-header-group">
-                            <div class="hk-bot-avatar" aria-label="HireKrkeDekho AI Avatar">
-                                <img src="/static/bot-logo.png" alt="HK" class="bot-logo-img">
-                            </div>
-                            <span class="header-guidance-title">AI Career Guidance</span>
-                        </div>
-                        <button class="ghost-close-btn" type="button" onclick="closeConsultation()" aria-label="Close">
-                            <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-                        </button>
-                    </header>
-
-                    <!-- Center Body Scroll Container -->
-                    <div class="center-body-scroll" id="center_scroll_wrapper">
-                        <!-- Empty State Hero & Prompts -->
-                        <div class="center-empty-hero" id="center_empty_hero">
-                            <div class="empty-hero-eyebrow">CAREER ADVISORY &bull; INDIA</div>
-                            <h2 class="empty-hero-heading">
-                                <span class="heading-line-light">Tell me where you are.</span>
-                                <span class="heading-line-bold">We'll map where to go next.</span>
-                            </h2>
-                            <p class="empty-hero-desc">
-                                Share your target domain, years of experience, or core skill stack to begin.
-                            </p>
-
-                            <!-- 2x2 Starter Prompts Grid -->
-                            <div class="starter-prompts-grid" id="starter_prompts_grid">
-                                <button class="starter-prompt-card" type="button"
-                                    onclick="sendQuickPrompt('I have 2 years of Python, SQL, and FastAPI experience with a B.Tech. Recommend matching jobs in India with 3-week prep roadmaps.')">
-                                    <span class="prompt-card-title">2 yrs Python and FastAPI</span>
-                                    <span class="prompt-card-sub">Find roles that fit your stack</span>
-                                </button>
-                                <button class="starter-prompt-card" type="button"
-                                    onclick="sendQuickPrompt('Fresher college graduate with Computer Science degree seeking software engineering openings in India with prep guides.')">
-                                    <span class="prompt-card-title">Fresher CS graduate</span>
-                                    <span class="prompt-card-sub">Build a first-job plan</span>
-                                </button>
-                                <button class="starter-prompt-card" type="button"
-                                    onclick="sendQuickPrompt('5+ years Senior Developer aiming for Tech Lead and Staff Engineer roles in Bangalore/Hyderabad.')">
-                                    <span class="prompt-card-title">5+ yrs senior or lead</span>
-                                    <span class="prompt-card-sub">Plan a lead-level move</span>
-                                </button>
-                                <button class="starter-prompt-card" type="button"
-                                    onclick="sendQuickPrompt('Show me competitive remote engineering positions in India with salary ranges.')">
-                                    <span class="prompt-card-title">Remote tech roles</span>
-                                    <span class="prompt-card-sub">Explore remote-first openings in India</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Messages Stream (Thread) -->
-                        <div class="messages-container" id="messages_stream"></div>
-                    </div>
-
-                    <!-- 5. COMPOSER (Pinned at bottom of center column) -->
-                    <div class="composer-container">
-                        <div class="composer-surface-bar">
-                            
-                            <input type="text" id="user_input_field"
-                                placeholder="Describe your background, target role or question"
-                                onkeydown="if(event.key==='Enter' && !event.shiftKey) submitMessage()"
-                                autocomplete="off" spellcheck="true">
-                            <button class="btn-composer-send" id="btn_send_action" type="button" onclick="submitMessage()">
-                                Send
-                            </button>
-                        </div>
-                        <div class="composer-footnote">
-                            Advice is guidance, not a guarantee of outcomes.
-                        </div>
-                    </div>
-                </main>
-
-                <!-- 6. RIGHT PANEL "ADVISOR CONTEXT" (300px) -->
-                <aside class="advisor-context-panel" id="consultation_right_panel">
-                    <div class="context-panel-header">
-                        <div class="context-panel-label">ADVISOR CONTEXT</div>
-                        <button class="context-drawer-close" type="button" onclick="toggleMobileContextPanel()" aria-label="Close advisor context">&times;</button>
-                    </div>
-
-                    <div class="context-surface-card">
-                        <div class="context-field">
-                            <div class="context-field-label">Name</div>
-                            <div class="context-field-value" id="ctx_user_name">[Not set]</div>
-                        </div>
-                        <div class="context-field">
-                            <div class="context-field-label">Target domain</div>
-                            <div class="context-field-value" id="ctx_target_domain">[Not set]</div>
-                        </div>
-                        <div class="context-field">
-                            <div class="context-field-label">Experience</div>
-                            <div class="context-field-value" id="ctx_experience">[Not set]</div>
-                        </div>
-                        <div class="context-field">
-                            <div class="context-field-label">Core skills</div>
-                            <div class="context-field-value" id="ctx_skills">[Not set]</div>
-                        </div>
-
-                        <a href="javascript:void(0)" onclick="openProfileModal()" class="context-update-link">
-                            Update profile and skills
-                        </a>
-                    </div>
-
-                    <p class="context-helper-text">
-                        The more you add, the sharper the advice. Your details stay private to this consultation.
-                    </p>
-                </aside>
-            </div>
-        </div>
-    </div>
-
     <!-- Tri-Factor Architecture Section -->
     <section id="how_it_works" class="how">
         <header class="how-head">
-            <h2>Three factors calibrate your career matches</h2>
+            <h2>Three factors power your career matches</h2>
             <p>
-                Precision role matching based on your degree, experience, and technical skills — not keyword guesswork.
+                Precision role matching based on your degree, experience, and technical skills instead of keyword guesswork.
             </p>
         </header>
 
@@ -509,45 +337,15 @@
                                         <span class="how-chip">FastAPI</span>
                                     </div>
                                 </div>
-                                <span class="how-card-subtext">Sets the domain, so you don't have to guess</span>
+                                <span class="how-card-subtext">Matches your domain expertise to relevant job openings.</span>
                             </div>
                         </div>
                     </li>
                 </ul>
 
-                <p class="how-label">Evaluated across 3 verified profile dimensions</p>
-                <ol class="how-roadmap">
-                    <li>
-                        <span class="how-step-dot">1</span>
-                        <div class="how-step-content">
-                            <span class="how-step-week">Degree</span>
-                            <span class="how-step-desc">Eligibility check</span>
-                        </div>
-                    </li>
-                    <li class="how-step-connector" aria-hidden="true"></li>
-                    <li>
-                        <span class="how-step-dot">2</span>
-                        <div class="how-step-content">
-                            <span class="how-step-week">Experience</span>
-                            <span class="how-step-desc">Seniority level</span>
-                        </div>
-                    </li>
-                    <li class="how-step-connector" aria-hidden="true"></li>
-                    <li>
-                        <span class="how-step-dot">3</span>
-                        <div class="how-step-content">
-                            <span class="how-step-week">Skills</span>
-                            <span class="how-step-desc">Domain match</span>
-                        </div>
-                    </li>
-                </ol>
-
-                <p class="how-note">
-                    Verified directly from candidate background.
-                </p>
             </article>
 
-            <div class="how-arrow" aria-hidden="true">
+            <div class="how-arrow how-arrow-to-offer" aria-hidden="true">
                 <div class="how-arrow-badge">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M5 12h14M12 5l7 7-7 7"/>
@@ -573,7 +371,7 @@
                             <div class="how-role-info">
                                 <div class="how-role-header">
                                     <span class="how-role-title">Backend Developer</span>
-                                    <span class="how-role-meta">Pune · ₹8–14 LPA</span>
+                                    <span class="how-role-meta"><span>Pune</span><span>₹8–14 LPA</span></span>
                                 </div>
                                 <div class="how-role-chips">
                                     <span class="how-chip">Python</span>
@@ -594,7 +392,7 @@
                             <div class="how-role-info">
                                 <div class="how-role-header">
                                     <span class="how-role-title">Data Analyst</span>
-                                    <span class="how-role-meta">Bangalore · ₹6–10 LPA</span>
+                                    <span class="how-role-meta"><span>Bangalore</span><span>₹6–10 LPA</span></span>
                                 </div>
                                 <div class="how-role-chips">
                                     <span class="how-chip">SQL</span>
@@ -622,7 +420,7 @@
                             <div class="how-role-info">
                                 <div class="how-role-header">
                                     <span class="how-role-title">Junior ML Engineer</span>
-                                    <span class="how-role-meta">Hyderabad · ₹10–16 LPA</span>
+                                    <span class="how-role-meta"><span>Hyderabad</span><span>₹10–16 LPA</span></span>
                                 </div>
                                 <div class="how-role-chips">
                                     <span class="how-chip">Python</span>
@@ -632,47 +430,33 @@
                     </li>
                 </ul>
 
-                <p class="how-label">Plus a free 3-week roadmap from us, to prepare for each role</p>
-                <ol class="how-roadmap">
-                    <li>
-                        <span class="how-step-dot">1</span>
-                        <div class="how-step-content">
-                            <span class="how-step-week">Week 1</span>
-                            <span class="how-step-desc">Fill your skill gaps</span>
-                        </div>
-                    </li>
-                    <li class="how-step-connector" aria-hidden="true"></li>
-                    <li>
-                        <span class="how-step-dot">2</span>
-                        <div class="how-step-content">
-                            <span class="how-step-week">Week 2</span>
-                            <span class="how-step-desc">Build a project</span>
-                        </div>
-                    </li>
-                    <li class="how-step-connector" aria-hidden="true"></li>
-                    <li>
-                        <span class="how-step-dot">3</span>
-                        <div class="how-step-content">
-                            <span class="how-step-week">Week 3</span>
-                            <span class="how-step-desc">Practise interviews</span>
-                        </div>
-                    </li>
-                </ol>
-
-                <p class="how-note">
-                    Sample output. Your results depend on your profile.
-                </p>
             </article>
-        </div>
 
-        <div class="how-cta">
-            <button class="btn-primary-hero" onclick="openConsultation()" aria-label="Try it with your profile">
-                <span>Try it with your profile</span>
-                <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-            </button>
-            
+            <div class="how-arrow how-arrow-to-cta" aria-hidden="true">
+                <div class="how-arrow-badge">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M5 12h14M12 5l7 7-7 7"/>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- Column 3: Consultation CTA -->
+            <article class="how-card how-action-card" aria-label="Find your next job">
+                <div class="how-character-container">
+                    <div class="how-action-prompt">
+                        <span class="how-action-tag">AI CAREER ADVISORY</span>
+                        <h4 class="how-action-title">Your matches are ready</h4>
+                        <p class="how-action-desc">Explore live openings, salary insights, and your personalized 3-week roadmap.</p>
+                    </div>
+
+                    <button class="btn-primary-hero btn-find-jobs-standalone" onclick="openConsultation()" aria-label="Find your next job">
+                        <span>Find your next job</span>
+                        <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                </div>
+            </article>
         </div>
     </section>
 
@@ -682,142 +466,45 @@
                 <!-- Column 1: Header, Description & Actions -->
                 <div class="race-arena-header">
                     <h2 class="race-arena-title">Daily Contest</h2>
-                    <p class="race-arena-copy">15 rapid-fire engineering challenges. 15 seconds on the clock. Put your real problem-solving speed to the test and seize today&apos;s #1 spot on the leaderboard.</p>
-                    
-                    <div class="race-spec-row">
-                        <div class="race-spec-pill">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                            <span>15s Per Question</span>
-                        </div>
-                        <div class="race-spec-pill">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                            <span>Single Verified Attempt</span>
-                        </div>
-                        <div class="race-spec-pill">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                            <span>Accuracy-First Scoring</span>
-                        </div>
-                    </div>
-
+                    <div class="race-topic-line" id="race_seat_status">Topic: Today&apos;s Challenge</div>
+                    <ul class="race-arena-points">
+                        <li>15 Rapid Fire Questions</li>
+                        <li>15 seconds on the clock</li>
+                        <li>Seize today&apos;s #1 spot on leaderboard</li>
+                    </ul>
                     <div class="race-actions-row">
-                        <button class="btn-primary-hero btn-race-start" type="button" onclick="openRaceModal()" aria-label="Enter Daily Contest">
-                            <span>Enter Contest</span>
+                        <button id="race_entry_btn" class="btn-primary-hero btn-race-start cta-shimmer" type="button" onclick="trackRaceEvent('contest_cta_clicked'); enterContestWithWhoosh(this)" aria-label="Enter Contest">
+                            <span id="race_entry_btn_label">Enter Contest</span>
                             <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         </button>
-                        <button class="btn-secondary-hero btn-race-standings" type="button" onclick="showRaceLeaderboard()" aria-label="View Leaderboard">
-                            <span>Leaderboard</span>
-                        </button>
-                        <span class="race-seat-label" id="race_seat_status"></span>
+                        <a class="btn-primary-hero btn-race-standings" href="/race/leaderboard/page" target="_blank" rel="noopener noreferrer" onclick="trackRaceEvent('leaderboard_cta_clicked')" aria-label="View Leaderboard" style="text-decoration:none">
+                            <span>View Leaderboard</span>
+                        </a>
                         <span id="race_contest_date" hidden>Today</span>
                     </div>
                 </div>
 
-                <!-- Column 2: Tournament Rules -->
-                <div class="arena-rules-card" aria-label="Arena Rules">
-                    <h3 class="rules-card-title">Tournament Rules</h3>
-                    <ul class="arena-rules-list">
-                        <li>
-                            <span class="rule-index">01</span>
-                            <div class="rule-body">
-                                <strong>Speed &amp; Precision</strong>
-                                <p>15 seconds per question with a strict 2-second grace period. Once the timer expires, the round auto-submits.</p>
-                            </div>
-                        </li>
-                        <li>
-                            <span class="rule-index">02</span>
-                            <div class="rule-body">
-                                <strong>Algorithmic Traps</strong>
-                                <p>Short snippets containing precedence quirks, off-by-one bounds, and edge cases. Scrutinize before selecting.</p>
-                            </div>
-                        </li>
-                        <li>
-                            <span class="rule-index">03</span>
-                            <div class="rule-body">
-                                <strong>Fair-Play Verification</strong>
-                                <p>Exactly one verified attempt per day per Google account. No resets or second chances.</p>
-                            </div>
-                        </li>
-                        <li>
-                            <span class="rule-index">04</span>
-                            <div class="rule-body">
-                                <strong>Podium Recognition</strong>
-                                <p>First place takes the Champion Card and verified credentials visible across HireKrkeDekho.</p>
-                            </div>
-                        </li>
-                    </ul>
-                </div>
+                <aside class="moving-leaderboard" aria-label="Live leaderboard preview">
+                    <div class="moving-leaderboard-head"><span>LIVE PREVIEW</span></div>
+                    <h3>The leaderboard is moving. Where will you stand?</h3>
+                    <p>Take today's challenge, test your skills and see where you rank.</p>
+                    <div class="moving-leaderboard-rows" id="moving_leaderboard_rows"></div>
+                </aside>
             </div>
         </div>
     </section>
     <!-- About Section: Architectural Manifesto & AI Era Career Strategy -->
-    <section class="about-section" id="about_section" aria-label="About HireKrkeDekho">
-        <div class="about-container">
-
-            <h2 class="about-heading">
-                Engineering Career Calibration &amp; Technical Benchmarking
-            </h2>
-            <p class="about-subtitle">
-                Traditional job portals rely on keyword matching and resume clutter. HireKrkeDekho evaluates actual problem-solving speed, verified background, and structured career preparation.
-            </p>
-
-            <div class="about-content-grid">
-                <!-- Card 1: Tri-Factor Discovery -->
-                <div class="about-card">
-                    <div class="about-icon-box">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="12" cy="12" r="10"/>
-                            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
-                        </svg>
-                    </div>
-                    <span class="about-card-badge">Calibration Engine</span>
-                    <h3>Tri-Factor Precision</h3>
-                    <p>
-                        Engineered to eliminate resume noise. By indexing your verified degree, actual years of experience, and real technical proficiencies, our algorithm pinpoints high-conviction opportunities across Tier-1 hubs (Bangalore, Hyderabad, Pune, and Delhi NCR).
-                    </p>
-                </div>
-
-                <!-- Card 2: 3-Week Roadmaps -->
-                <div class="about-card about-card-highlight">
-                    <div class="about-icon-box">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-                            <line x1="16" y1="2" x2="16" y2="6"/>
-                            <line x1="8" y1="2" x2="8" y2="6"/>
-                            <line x1="3" y1="10" x2="21" y2="10"/>
-                            <path d="M8 14h4M8 18h6"/>
-                        </svg>
-                    </div>
-                    <span class="about-card-badge">Structured Execution</span>
-                    <h3>3-Week Action Roadmaps</h3>
-                    <p>
-                        No fluff or encyclopedic roadmaps. We distill role requirements into razor-sharp, actionable weekly sprint milestones with bullet-point preparation targets to help candidates dominate technical and architectural rounds.
-                    </p>
-                </div>
-
-                <!-- Card 3: AI Speed Race -->
-                <div class="about-card">
-                    <div class="about-icon-box">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-                        </svg>
-                    </div>
-                    <span class="about-card-badge">Competitive Arena</span>
-                    <h3>Daily Tech Contest Benchmark</h3>
-                    <p>
-                        Hiring has transformed. Syntax memorization is obsolete; prompt velocity, architectural reasoning, and rapid edge-case debugging dictate value. Our daily tournament benchmarks your speed against top talent in real-time.
-                    </p>
-                </div>
-            </div>
-        </div>
-    </section>
-
     <!-- Footer -->
     <footer class="site-footer">
         <div class="footer-container">
             <div class="footer-brand-wrap">
                 <p class="footer-copyright">&copy; 2026 HireKrkeDekho &bull; Intelligent Talent &amp; Career Discovery</p>
-                <p style="font-size:0.75rem; color:var(--text-muted); margin-top:4px;">
-                    <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" style="color:var(--text-secondary); text-decoration:underline;">Privacy Policy</a>
+                <p class="footer-legal-links" style="font-size:0.75rem; color:var(--text-muted); margin-top:6px; display:flex; gap:12px; flex-wrap:wrap;">
+                    <a href="/about" style="color:var(--text-secondary); text-decoration:none;">About</a>
+                    <a href="/contact" style="color:var(--text-secondary); text-decoration:none;">Contact</a>
+                    <a href="/careers" style="color:var(--text-secondary); text-decoration:none;">Careers</a>
+                    <a href="/privacy-policy" style="color:var(--text-secondary); text-decoration:none;">Privacy Policy</a>
+                    <a href="/terms" style="color:var(--text-secondary); text-decoration:none;">Terms of Service</a>
                 </p>
             </div>
             <div class="footer-social-group">
@@ -852,7 +539,6 @@
             <div class="modal-header">
                 <div>
                     <h3 class="modal-title" id="race_modal_title">Join Today&apos;s Contest &ndash; <span id="race_modal_topic_inline" class="contest-topic-accent">Skill</span></h3>
-                    <p id="race_modal_meta" class="contest-modal-meta">15 rapid-fire questions &middot; 15s each &middot; Server-timed</p>
                 </div>
                 <button class="btn-modal-close" onclick="closeRaceModal()" aria-label="Close">&times;</button>
             </div>
@@ -889,7 +575,7 @@
                 <button class="btn-primary-action" id="race_start_btn" type="button" onclick="startRaceAttempt()">Continue to contest</button>
             </div>
             <div id="race_play" hidden><div class="race-progress"><span id="race_question_count">Question 1 of 15</span><strong id="race_timer">17</strong></div><div class="race-timer-track"><i id="race_timer_bar"></i></div><h4 id="race_question_text"></h4><div id="race_options" class="race-options"></div></div>
-            <div id="race_complete" hidden><div class="race-complete-icon">✓</div><h4>Race complete</h4><p id="race_complete_text"></p><button class="btn-primary-action" type="button" onclick="showRaceLeaderboard()">View today&apos;s leaderboard</button></div>
+            <div id="race_complete" hidden><div class="race-complete-icon">✓</div><h4>Race complete</h4><p id="race_complete_text"></p><div class="race-complete-actions"><a class="btn-primary-action" href="/race/leaderboard/page" target="_blank" rel="noopener noreferrer">View today&apos;s leaderboard</a><button class="race-challenge-btn" type="button" id="race_share_wa_btn" onclick="shareRaceResult()">Challenge a friend</button></div></div>
             <p id="race_payment_status" class="race-status"></p>
         </div>
     </div>    <div class="modal-overlay" id="race_leaderboard_overlay" role="dialog" aria-modal="true" aria-labelledby="race_leaderboard_title">
@@ -1010,6 +696,12 @@
 
                 <div class="auth-google-center-box">
                     <div id="modal_google_btn_slot" class="google-login-slot"></div>
+                    <div id="dev_mock_login_box" style="display:none; margin-top: 15px; width: 100%; text-align: center;">
+                        <div style="font-size: 11px; color: #888; margin-bottom: 8px;">— Local Development Only —</div>
+                        <button type="button" onclick="devMockLogin()" style="width: 100%; padding: 10px; background: #2563eb; color: #fff; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 13px;">
+                            Continue as Local Dev Tester
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -1022,7 +714,7 @@
     </div>
 
     <!-- Application Script -->
-    <script src="/static/app.js?v=20261118-contest-viewport" defer></script>
+    <script src="/static/app.js?v=20261130-contest-v6" defer></script>
 </body>
 
     <!-- Toast Container -->

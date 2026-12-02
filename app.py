@@ -1,10 +1,15 @@
-﻿import os
+import os
+# Disable SQLAlchemy C-extensions to avoid Windows Application Control / AppLocker DLL blocks
+os.environ["DISABLE_SQLALCHEMY_CEXT"] = "1"
+
 from pathlib import Path
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import HTMLResponse, Response, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
 from database import engine, Base, init_db
 from routers import career, auth, race
+from data.seo_catalog import JOB_PAGES, ROADMAP_PAGES
 
 import time
 from collections import defaultdict
@@ -21,6 +26,8 @@ app = FastAPI(title="CareerBot AI - Executive Talent & Career Intelligence")
 
 # 1. CORS Middleware - restrict to production domain and local development
 ALLOWED_ORIGINS = [
+    "https://hirekrkedekho.in",
+    "https://www.hirekrkedekho.in",
     "https://hirekrkedekho.vercel.app",
     "https://hirekrkedekho.com",
     "http://localhost:8000",
@@ -47,6 +54,12 @@ RATE_LIMITS = {
 
 @app.middleware("http")
 async def security_and_ratelimit_middleware(request: Request, call_next):
+    if request.headers.get("host", "").split(":")[0].lower() == "hirekrkedekho.in":
+        target = f"https://www.hirekrkedekho.in{request.url.path}"
+        if request.url.query:
+            target += f"?{request.url.query}"
+        return RedirectResponse(target, status_code=301)
+
     client_ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "unknown").split(",")[0].strip()
     path = request.url.path
 
@@ -82,6 +95,7 @@ BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = BASE_DIR / "templates"
 STATIC_DIR = BASE_DIR / "static"
 INDEX_HTML_PATH = TEMPLATES_DIR / "index.html"
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 if STATIC_DIR.exists():
     try:
@@ -105,8 +119,21 @@ def race_admin():
     path = TEMPLATES_DIR / "race_admin.html"
     return HTMLResponse(content=path.read_text(encoding="utf-8"), status_code=200)
 
+@app.get("/race/leaderboard/page", response_class=HTMLResponse)
+def race_leaderboard_page():
+    path = TEMPLATES_DIR / "race_leaderboard.html"
+    return HTMLResponse(content=path.read_text(encoding="utf-8"), status_code=200)
+
+@app.get("/careers", response_class=HTMLResponse)
+def careers_page():
+    path = TEMPLATES_DIR / "careers.html"
+    return HTMLResponse(content=path.read_text(encoding="utf-8"), status_code=200)
+
 @app.get("/consultation", response_class=HTMLResponse)
 def consultation():
+    path = TEMPLATES_DIR / "consultation.html"
+    if path.exists():
+        return HTMLResponse(content=path.read_text(encoding="utf-8"), status_code=200)
     if INDEX_HTML_PATH.exists():
         return HTMLResponse(content=INDEX_HTML_PATH.read_text(encoding="utf-8"), status_code=200)
     return HTMLResponse(content="<h1>CareerBot consultation is unavailable</h1>", status_code=404)
@@ -116,6 +143,35 @@ def privacy_policy_page():
     path = TEMPLATES_DIR / "privacy_policy.html"
     return HTMLResponse(content=path.read_text(encoding="utf-8"), status_code=200)
 
+@app.get("/about", response_class=HTMLResponse)
+def about_page():
+    path = TEMPLATES_DIR / "about.html"
+    return HTMLResponse(content=path.read_text(encoding="utf-8"), status_code=200)
+
+@app.get("/contact", response_class=HTMLResponse)
+def contact_page():
+    path = TEMPLATES_DIR / "contact.html"
+    return HTMLResponse(content=path.read_text(encoding="utf-8"), status_code=200)
+
+@app.get("/terms", response_class=HTMLResponse)
+def terms_page():
+    path = TEMPLATES_DIR / "terms.html"
+    return HTMLResponse(content=path.read_text(encoding="utf-8"), status_code=200)
+
+@app.get("/jobs/{slug}", response_class=HTMLResponse)
+def job_landing_page(request: Request, slug: str):
+    page_data = JOB_PAGES.get(slug)
+    if not page_data:
+        raise HTTPException(status_code=404, detail="Role page not found")
+    return templates.TemplateResponse(request=request, name="job_landing.html", context={"page": page_data, "slug": slug})
+
+@app.get("/roadmap/{slug}", response_class=HTMLResponse)
+def roadmap_landing_page(request: Request, slug: str):
+    page_data = ROADMAP_PAGES.get(slug)
+    if not page_data:
+        raise HTTPException(status_code=404, detail="Roadmap page not found")
+    return templates.TemplateResponse(request=request, name="roadmap_landing.html", context={"page": page_data, "slug": slug})
+
 @app.get("/google8fd8ddad5942b8be.html", response_class=HTMLResponse)
 def google_verification():
     return HTMLResponse(content="google-site-verification: google8fd8ddad5942b8be.html", status_code=200)
@@ -124,6 +180,10 @@ def google_verification():
 def bing_verification():
     path = BASE_DIR / "BingSiteAuth.xml"
     return Response(content=path.read_text(encoding="utf-8"), media_type="application/xml")
+
+@app.get("/f40ca366b5ce4040a8b48c61604b0760.txt", response_class=Response)
+def indexnow_key():
+    return Response(content="f40ca366b5ce4040a8b48c61604b0760", media_type="text/plain")
 
 @app.get("/robots.txt", response_class=Response)
 def robots_txt():
