@@ -371,7 +371,8 @@ async def multi_turn_chat(chat_request: schemas.MultiTurnChatRequest, http_reque
         )
 
     # 5. Atomic check & reservation:
-    is_admin = effective_user_id in _ADMIN_IDS  # admins skip quota entirely
+    is_local_dev = not os.getenv("VERCEL") and not os.getenv("AWS_LAMBDA_FUNCTION_NAME")
+    is_admin = is_local_dev or (effective_user_id in _ADMIN_IDS)  # local dev & admins skip quota entirely
 
     session_jobs_turns = (
         db.query(models.ChatMessage)
@@ -505,7 +506,7 @@ async def multi_turn_chat(chat_request: schemas.MultiTurnChatRequest, http_reque
     db.commit()
 
     remaining_requests = max(0, DAILY_FRESH_REQUEST_LIMIT - current_fresh_count)
-    daily_limit_reached = (remaining_requests == 0)
+    daily_limit_reached = False if is_admin else (remaining_requests == 0)
     openings_today = 4 if current_fresh_count == 1 else (6 if current_fresh_count == 2 else (8 if current_fresh_count >= 3 else len(structured_jobs)))
 
     return schemas.MultiTurnChatResponse(
