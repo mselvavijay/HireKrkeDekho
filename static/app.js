@@ -1414,6 +1414,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         }
 
         function _buildLimitBanner() {
+            if (['localhost', '127.0.0.1'].includes(window.location.hostname)) return '';
             return `<div class="daily-limit-banner">
                 <span class="limit-emoji">🌙</span>
                 <div class="limit-text">
