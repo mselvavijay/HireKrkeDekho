@@ -66,9 +66,6 @@ def update_profile(
             id="test-user-id",
             email="tester@example.com",
             name="Local Tester",
-            current_role="Software Engineer",
-            years_of_experience="2 years",
-            skills="Python, FastAPI, SQL"
         )
         db.add(user)
         try:
@@ -106,9 +103,6 @@ def get_profile(
             id="test-user-id",
             email="tester@example.com",
             name="Local Tester",
-            current_role="Software Engineer",
-            years_of_experience="2 years",
-            skills="Python, FastAPI, SQL"
         )
         db.add(user)
         try:
@@ -137,9 +131,6 @@ def delete_account(
             id="test-user-id",
             email="tester@example.com",
             name="Local Tester",
-            current_role="Software Engineer",
-            years_of_experience="2 years",
-            skills="Python, FastAPI, SQL"
         )
         db.add(user)
         try:
@@ -282,9 +273,6 @@ async def multi_turn_chat(chat_request: schemas.MultiTurnChatRequest, http_reque
             id="test-user-id",
             email="tester@example.com",
             name="Local Tester",
-            current_role="Software Engineer",
-            years_of_experience="2 years",
-            skills="Python, FastAPI, SQL"
         )
         db.add(user_profile)
         try:
