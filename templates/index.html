@@ -22,21 +22,63 @@
     <meta name="author" content="HireKrkeDekho" />
     <link rel="canonical" href="https://www.hirekrkedekho.in/" />
 
-    <!-- JSON-LD Structured Data: SoftwareApplication & FAQPage for AI Overviews / Search -->
+    <!-- JSON-LD Structured Data: Organization, WebSite, WebPage, Service, SoftwareApplication & FAQPage -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@graph": [
         {
+          "@type": "Organization",
+          "@id": "https://www.hirekrkedekho.in/#organization",
+          "name": "HireKrkeDekho",
+          "url": "https://www.hirekrkedekho.in/",
+          "logo": {
+            "@type": "ImageObject",
+            "url": "https://www.hirekrkedekho.in/static/hirekrkedekho-logo.png"
+          },
+          "email": "hirekrkedekho@gmail.com",
+          "sameAs": [
+            "https://www.linkedin.com/company/hirekrkedekho",
+            "https://www.instagram.com/hirekrkedekho/"
+          ]
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://www.hirekrkedekho.in/#website",
+          "url": "https://www.hirekrkedekho.in/",
+          "name": "HireKrkeDekho",
+          "publisher": { "@id": "https://www.hirekrkedekho.in/#organization" }
+        },
+        {
+          "@type": "WebPage",
+          "@id": "https://www.hirekrkedekho.in/#webpage",
+          "url": "https://www.hirekrkedekho.in/",
+          "name": "HireKrkeDekho | AI Career Advisor & Tech Skill Contest",
+          "isPartOf": { "@id": "https://www.hirekrkedekho.in/#website" },
+          "about": { "@id": "https://www.hirekrkedekho.in/#organization" },
+          "description": "AI engineering career calibration and daily tech contest with live leaderboards in India. Explore calibrated roles, salaries, roadmaps, and benchmarks."
+        },
+        {
+          "@type": "Service",
+          "@id": "https://www.hirekrkedekho.in/#service",
+          "name": "AI Career Advisory & Tri-Factor Role Calibration",
+          "serviceType": "AI Career Advisory",
+          "provider": { "@id": "https://www.hirekrkedekho.in/#organization" },
+          "areaServed": "IN",
+          "description": "Precision role matching across Degree, Years of Experience, and Core Technical Stack with 3-week preparation roadmaps and daily technical contests."
+        },
+        {
           "@type": "SoftwareApplication",
           "name": "HireKrkeDekho",
           "applicationCategory": "BusinessApplication",
           "operatingSystem": "Web",
+          "publisher": { "@id": "https://www.hirekrkedekho.in/#organization" },
           "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" },
           "description": "Next-gen AI career advisory and daily technical benchmarking contest platform for software developers in India."
         },
         {
           "@type": "FAQPage",
+          "isPartOf": { "@id": "https://www.hirekrkedekho.in/#webpage" },
           "mainEntity": [
             {
               "@type": "Question",
@@ -67,7 +109,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Poppins:wght@500;600;700&display=swap"
         rel="stylesheet">
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="/static/app.css?v=20261128-contest-v5">
+<link rel="stylesheet" href="/static/app.css?v=20261203-vanta-v1">
 <link rel="stylesheet" href="/static/tabs.css?v=20261126-v7">
     <link rel="icon" type="image/png" href="/static/favicon.ico">
     <link rel="shortcut icon" type="image/png" href="/static/favicon.ico">
@@ -79,7 +121,8 @@
 </head>
 
 <body>
-    <!-- Ambient background quieted -->
+    <!-- Vanta Topology Background (lazy-loaded after first paint) -->
+    <div id="vanta-bg" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:0.62;overflow:hidden;"></div>
 
     <!-- Header Navigation -->
     <header class="site-header">
@@ -715,6 +758,43 @@
 
     <!-- Application Script -->
     <script src="/static/app.js?v=20261130-contest-v6" defer></script>
+    <script>
+        window.addEventListener('load', function () {
+            if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            var initVanta = function () {
+                var loadScript = function (src, cb) {
+                    var s = document.createElement('script');
+                    s.src = src;
+                    s.async = true;
+                    s.onload = cb;
+                    document.body.appendChild(s);
+                };
+                loadScript('https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.1.9/p5.min.js', function () {
+                    loadScript('https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.topology.min.js', function () {
+                        if (window.VANTA && window.VANTA.TOPOLOGY) {
+                            window.VANTA.TOPOLOGY({
+                                el: '#vanta-bg',
+                                mouseControls: true,
+                                touchControls: true,
+                                gyroControls: false,
+                                minHeight: 200.00,
+                                minWidth: 200.00,
+                                scale: 1.00,
+                                scaleMobile: 1.00,
+                                color: 0x3b82f6,
+                                backgroundColor: 0x070d18
+                            });
+                        }
+                    });
+                });
+            };
+            if ('requestIdleCallback' in window) {
+                requestIdleCallback(initVanta, { timeout: 1500 });
+            } else {
+                setTimeout(initVanta, 300);
+            }
+        });
+    </script>
 </body>
 
     <!-- Toast Container -->

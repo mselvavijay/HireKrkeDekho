@@ -98,17 +98,9 @@
             font-size: 15px;
         }
 
-        /* ===== GLOBAL PAGE BACKGROUND (fixed grid persists across all sections) ===== */
+        /* ===== GLOBAL PAGE BACKGROUND ===== */
         body::before {
-            content: '';
-            position: fixed;
-            inset: 0;
-            background-image:
-                linear-gradient(rgba(31, 107, 255, 0.045) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(31, 107, 255, 0.045) 1px, transparent 1px);
-            background-size: 48px 48px;
-            pointer-events: none;
-            z-index: 0;
+            content: none;
         }
 
         /* Subtle fixed center glow that persists page-wide */
@@ -582,15 +574,7 @@
         }
 
         .hero-grid-pattern {
-            position: absolute;
-            inset: 0;
-            background-image: 
-                linear-gradient(rgba(31, 107, 255, 0.05) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(31, 107, 255, 0.05) 1px, transparent 1px);
-            background-size: 48px 48px;
-            mask-image: radial-gradient(ellipse 65% 55% at 50% 30%, #000 60%, transparent 100%);
-            -webkit-mask-image: radial-gradient(ellipse 65% 55% at 50% 30%, #000 60%, transparent 100%);
-            opacity: 0.85;
+            display: none;
         }
 
         @keyframes hero-glow-pulse {
