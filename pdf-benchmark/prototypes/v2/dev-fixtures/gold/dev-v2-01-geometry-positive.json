@@ -1,0 +1,126 @@
+{
+  "document_id": "dev-v2-01-geometry-positive",
+  "fixture_id": "dev-v2-01-geometry-positive",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "bbox_pt": [
+            72.0,
+            695.86,
+            200.88,
+            714.36
+          ],
+          "block_id": "text-1",
+          "column": null,
+          "reading_order": 1,
+          "semantic_boundary_labels": [
+            {
+              "evidence": "geometry",
+              "is_word_boundary": true,
+              "left_text_index": 2,
+              "right_text_index": 4
+            }
+          ],
+          "source_glyph_origins_pt": [
+            {
+              "character": "T",
+              "origin_pt": [
+                72.0,
+                700.0
+              ],
+              "source_code_hex": "54",
+              "source_index": 0
+            },
+            {
+              "character": "W",
+              "origin_pt": [
+                84.22,
+                700.0
+              ],
+              "source_code_hex": "57",
+              "source_index": 1
+            },
+            {
+              "character": "O",
+              "origin_pt": [
+                103.1,
+                700.0
+              ],
+              "source_code_hex": "4F",
+              "source_index": 2
+            },
+            {
+              "character": "W",
+              "origin_pt": [
+                124.22,
+                700.0
+              ],
+              "source_code_hex": "57",
+              "source_index": 3
+            },
+            {
+              "character": "O",
+              "origin_pt": [
+                143.1,
+                700.0
+              ],
+              "source_code_hex": "4F",
+              "source_index": 4
+            },
+            {
+              "character": "R",
+              "origin_pt": [
+                158.66,
+                700.0
+              ],
+              "source_code_hex": "52",
+              "source_index": 5
+            },
+            {
+              "character": "D",
+              "origin_pt": [
+                173.1,
+                700.0
+              ],
+              "source_code_hex": "44",
+              "source_index": 6
+            },
+            {
+              "character": "S",
+              "origin_pt": [
+                187.54,
+                700.0
+              ],
+              "source_code_hex": "53",
+              "source_index": 7
+            }
+          ],
+          "text": "TWO WORDS"
+        }
+      ],
+      "crop_box_pt": [
+        0.0,
+        0.0,
+        612.0,
+        792.0
+      ],
+      "media_box_pt": [
+        0.0,
+        0.0,
+        612.0,
+        792.0
+      ],
+      "page_number": 1,
+      "rotation_degrees": 0
+    }
+  ],
+  "pdf_sha256": "60ae7dfe7b8fe071b9b8bef7e8e6de668e1fa8259171c4f5c8a1e581b90093d8",
+  "schema_version": 1,
+  "source_space_annotations": [],
+  "verification": {
+    "method": "Authored fixture contract and PDF text-state calculation; no extraction output used.",
+    "notes": "The only boundary is geometry-inferred; the encoded Tj strings contain no spaces.",
+    "status": "synthetic_spec"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "calibration_id": "v2-dev-conservative",
+  "tj_space_min_ratio": 0.80,
+  "tj_space_max_ratio": 1.50,
+  "td_tracked_max_ratio": 0.70,
+  "td_ambiguous_max_ratio": 1.35,
+  "td_large_gap_max_em": 3.0,
+  "line_break_min_em": 0.50,
+  "vertical_jitter_tol_pt": 0.001,
+  "backwards_jump_min_em": 0.50
+}

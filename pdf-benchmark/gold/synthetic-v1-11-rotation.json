@@ -1,0 +1,56 @@
+{
+  "document_id": "synthetic-v1-11-rotation",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "bbox_pt": [
+            286.006,
+            416.456,
+            421.461,
+            474.632
+          ],
+          "block_id": "b1",
+          "column": "single",
+          "reading_order": 1,
+          "separator_after": "end",
+          "text": "ROTATED TEXT"
+        }
+      ],
+      "crop_box_pt": [
+        0.0,
+        0.0,
+        612.0,
+        792.0
+      ],
+      "media_box_pt": [
+        0.0,
+        0.0,
+        612.0,
+        792.0
+      ],
+      "page_number": 1,
+      "rotation_degrees": 90,
+      "user_unit": 1
+    }
+  ],
+  "pdf_sha256": "a4f4969dfefdde007038220a2c263980e5b9c6bebd5f1c6e87a627c80b1615e1",
+  "schema_version": 1,
+  "source_annotations": [
+    {
+      "annotation_id": "b1-space-1",
+      "block_id": "b1",
+      "codepoint_index": 7,
+      "mapping_source": "WinAnsiEncoding",
+      "mapping_status": "valid",
+      "source_code_hex": "20",
+      "unicode": "U+0020"
+    }
+  ],
+  "verification": {
+    "method": "static fixture text authored independently of PDF extraction",
+    "notes": "Render and visually inspect before using for accuracy claims.",
+    "reviewers": [],
+    "status": "synthetic_spec"
+  }
+}

@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/pdf-benchmark/gold.schema.json",
+  "title": "PDF benchmark gold transcript",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "document_id",
+    "pdf_sha256",
+    "pages",
+    "source_annotations",
+    "verification"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "document_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "pdf_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "page_number",
+          "rotation_degrees",
+          "user_unit",
+          "media_box_pt",
+          "crop_box_pt",
+          "blocks"
+        ],
+        "properties": {
+          "page_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "rotation_degrees": {
+            "type": "integer",
+            "enum": [0, 90, 180, 270]
+          },
+          "user_unit": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "media_box_pt": {
+            "$ref": "#/$defs/box"
+          },
+          "crop_box_pt": {
+            "$ref": "#/$defs/box"
+          },
+          "blocks": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "block_id",
+                "reading_order",
+                "column",
+                "bbox_pt",
+                "text",
+                "separator_after"
+              ],
+              "properties": {
+                "block_id": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$"
+                },
+                "reading_order": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "column": {
+                  "type": ["string", "null"]
+                },
+                "bbox_pt": {
+                  "$ref": "#/$defs/box"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "separator_after": {
+                  "enum": ["space", "line", "paragraph", "column", "end"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "source_annotations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "annotation_id",
+          "block_id",
+          "codepoint_index",
+          "source_code_hex",
+          "unicode",
+          "mapping_source",
+          "mapping_status"
+        ],
+        "properties": {
+          "annotation_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "block_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "codepoint_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "source_code_hex": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]+$"
+          },
+          "unicode": {
+            "type": "string",
+            "pattern": "^U\\+[0-9A-Fa-f]{4,6}$"
+          },
+          "mapping_source": {
+            "enum": ["ToUnicode", "WinAnsiEncoding", "other"]
+          },
+          "mapping_status": {
+            "enum": ["valid", "missing", "malformed", "unknown"]
+          }
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "method"],
+      "properties": {
+        "status": {
+          "enum": [
+            "synthetic_spec",
+            "unreviewed",
+            "single_review",
+            "double_reviewed",
+            "adjudicated"
+          ]
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reviewers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "render_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "box": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "number"
+      },
+      "description": "[x_min, y_min, x_max, y_max] in points"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "document_id": "synthetic-v1-02-tracked-heading",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "bbox_pt": [
+            60,
+            695.032,
+            203.544,
+            717.232
+          ],
+          "block_id": "b1",
+          "column": "single",
+          "reading_order": 1,
+          "separator_after": "end",
+          "text": "POOJITHA"
+        }
+      ],
+      "crop_box_pt": [
+        0.0,
+        0.0,
+        612.0,
+        792.0
+      ],
+      "media_box_pt": [
+        0.0,
+        0.0,
+        612.0,
+        792.0
+      ],
+      "page_number": 1,
+      "rotation_degrees": 0,
+      "user_unit": 1
+    }
+  ],
+  "pdf_sha256": "e7a8b5399582cf83d37beeb2a1fa0a4a2fe3dd1180df9c6b6d9325acb7fbdcb3",
+  "schema_version": 1,
+  "source_annotations": [],
+  "verification": {
+    "method": "static fixture text authored independently of PDF extraction",
+    "notes": "Render and visually inspect before using for accuracy claims.",
+    "reviewers": [],
+    "status": "synthetic_spec"
+  }
+}

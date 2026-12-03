@@ -104,7 +104,101 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         const resumeStatusEl = document.getElementById('resume_status');
         const resumeExtractedEl = document.getElementById('resume_extracted');
         const resumeDetailsEl = document.getElementById('resume_extracted_details');
+        const resumeAnalysisPanel = document.getElementById('resume_analysis_panel');
         let isResumeUploading = false;
+
+        function setMetaField(rowId, valId, value) {
+            const row = document.getElementById(rowId);
+            const valEl = document.getElementById(valId);
+            if (!row || !valEl) return;
+            const hasValue = value !== undefined && value !== null && String(value).trim() !== '';
+            if (hasValue) {
+                valEl.textContent = String(value);
+                row.hidden = false;
+            } else {
+                valEl.textContent = '';
+                row.hidden = true;
+            }
+        }
+
+        function renderSkillChips(containerId, emptyId, skills, chipClass) {
+            const container = document.getElementById(containerId);
+            const emptyEl = document.getElementById(emptyId);
+            if (!container) return;
+            container.textContent = '';
+            const list = Array.isArray(skills) ? skills.filter((s) => typeof s === 'string' && s.trim() !== '') : [];
+            if (list.length > 0) {
+                list.forEach((skill) => {
+                    const chip = document.createElement('span');
+                    chip.className = chipClass ? `resume-skill-chip ${chipClass}` : 'resume-skill-chip';
+                    chip.textContent = skill;
+                    container.appendChild(chip);
+                });
+                if (emptyEl) emptyEl.hidden = true;
+            } else if (emptyEl) {
+                emptyEl.hidden = false;
+            }
+        }
+
+        function resetResumeResults() {
+            if (resumeExtractedEl) resumeExtractedEl.textContent = '';
+            if (resumeDetailsEl) {
+                resumeDetailsEl.hidden = true;
+                resumeDetailsEl.open = false;
+            }
+            if (resumeAnalysisPanel) resumeAnalysisPanel.hidden = true;
+        }
+
+        function renderResumeAnalysis(data) {
+            if (!resumeAnalysisPanel || !data || typeof data !== 'object') return;
+            const validationLabel = typeof data.validation_status === 'string' && data.validation_status.trim()
+                ? data.validation_status.trim().toUpperCase()
+                : '';
+            const fileTypeLabel = typeof data.file_type === 'string' && data.file_type.trim()
+                ? data.file_type.trim().toUpperCase()
+                : '';
+            const charCountLabel = typeof data.character_count === 'number' && Number.isFinite(data.character_count)
+                ? data.character_count.toLocaleString()
+                : '';
+
+            setMetaField('resume_meta_validation_row', 'resume_meta_validation', validationLabel);
+            setMetaField('resume_meta_filename_row', 'resume_meta_filename', data.filename);
+            setMetaField('resume_meta_filetype_row', 'resume_meta_filetype', fileTypeLabel);
+            setMetaField('resume_meta_charcount_row', 'resume_meta_charcount', charCountLabel);
+
+            setMetaField('resume_category_row', 'resume_candidate_category', data.candidate_category);
+            setMetaField(
+                'resume_graduation_year_row',
+                'resume_graduation_year',
+                typeof data.graduation_year === 'number' && Number.isFinite(data.graduation_year) ? data.graduation_year : null
+            );
+
+            const evidenceListEl = document.getElementById('resume_experience_evidence');
+            const evidenceEmptyEl = document.getElementById('resume_experience_empty');
+            if (evidenceListEl) {
+                evidenceListEl.textContent = '';
+                const evidence = Array.isArray(data.experience_evidence)
+                    ? data.experience_evidence.filter((item) => typeof item === 'string' && item.trim() !== '')
+                    : [];
+                if (evidence.length > 0) {
+                    evidence.forEach((item) => {
+                        const li = document.createElement('li');
+                        li.textContent = item;
+                        evidenceListEl.appendChild(li);
+                    });
+                    evidenceListEl.hidden = false;
+                    if (evidenceEmptyEl) evidenceEmptyEl.hidden = true;
+                } else {
+                    evidenceListEl.hidden = true;
+                    if (evidenceEmptyEl) evidenceEmptyEl.hidden = false;
+                }
+            }
+
+            renderSkillChips('resume_direct_skills', 'resume_direct_skills_empty', data.direct_skills, '');
+            renderSkillChips('resume_project_skills', 'resume_project_skills_empty', data.project_skills, 'resume-skill-chip--project');
+
+            resumeAnalysisPanel.hidden = false;
+        }
 
         if (resumeInput && resumeFilenameEl) {
             resumeInput.addEventListener('change', () => {
@@ -114,31 +208,32 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     resumeStatusEl.textContent = '';
                     resumeStatusEl.className = 'resume-status';
                 }
+                resetResumeResults();
             });
         }
 
         if (resumeBtn && resumeInput) {
             resumeBtn.addEventListener('click', async () => {
                 if (isResumeUploading) return;
-                resumeStatusEl.textContent = '';
-                resumeStatusEl.className = 'resume-status';
-                resumeExtractedEl.textContent = '';
-                if (resumeDetailsEl) {
-                    resumeDetailsEl.hidden = true;
-                    resumeDetailsEl.open = false;
+                if (resumeStatusEl) {
+                    resumeStatusEl.textContent = '';
+                    resumeStatusEl.className = 'resume-status';
                 }
+                resetResumeResults();
                 if (!resumeInput.files.length) {
-                    resumeStatusEl.textContent = 'Please select a resume file to upload.';
-                    resumeStatusEl.classList.add('is-error');
+                    if (resumeStatusEl) {
+                        resumeStatusEl.textContent = 'Please select a resume file to upload.';
+                        resumeStatusEl.classList.add('is-error');
+                    }
                     return;
                 }
                 const file = resumeInput.files[0];
-                resumeFilenameEl.textContent = file.name;
+                if (resumeFilenameEl) resumeFilenameEl.textContent = file.name;
                 isResumeUploading = true;
                 resumeBtn.disabled = true;
                 resumeBtn.classList.add('is-loading');
-                resumeBtn.textContent = 'Uploading...';
-                resumeStatusEl.textContent = 'Uploading and extracting resume...';
+                resumeBtn.textContent = 'Analyzing...';
+                if (resumeStatusEl) resumeStatusEl.textContent = 'Uploading and analyzing resume...';
                 const form = new FormData();
                 form.append('file', file);
                 try {
@@ -146,23 +241,34 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                         method: 'POST',
                         body: form
                     });
-                    let data = {};
+                    let data = null;
                     try { data = await res.json(); } catch (_) {}
-                    if (res.ok) {
-                        const txt = data.extracted_text || '';
-                        const charCount = typeof data.character_count === 'number' ? data.character_count : txt.length;
-                        resumeStatusEl.textContent = `Resume extracted successfully (${charCount.toLocaleString()} characters).`;
-                        resumeStatusEl.classList.add('is-success');
-                        resumeExtractedEl.textContent = txt;
-                        if (resumeDetailsEl) resumeDetailsEl.hidden = false;
+                    if (res.ok && data && typeof data === 'object') {
+                        const txt = typeof data.extracted_text === 'string' ? data.extracted_text : '';
+                        const charCount = typeof data.character_count === 'number' && Number.isFinite(data.character_count)
+                            ? data.character_count
+                            : txt.length;
+                        if (resumeStatusEl) {
+                            resumeStatusEl.textContent = `Resume analyzed successfully (${charCount.toLocaleString()} characters).`;
+                            resumeStatusEl.classList.add('is-success');
+                        }
+                        renderResumeAnalysis(data);
+                        if (txt && resumeExtractedEl && resumeDetailsEl) {
+                            resumeExtractedEl.textContent = txt;
+                            resumeDetailsEl.hidden = false;
+                        }
                     } else {
-                        const errMsg = data.detail || `Error ${res.status}`;
-                        resumeStatusEl.textContent = `Upload failed: ${errMsg}`;
-                        resumeStatusEl.classList.add('is-error');
+                        const errMsg = (data && data.detail) ? data.detail : `Error ${res.status}`;
+                        if (resumeStatusEl) {
+                            resumeStatusEl.textContent = `Upload failed: ${errMsg}`;
+                            resumeStatusEl.classList.add('is-error');
+                        }
                     }
                 } catch (e) {
-                    resumeStatusEl.textContent = `Network error: ${e.message || e}`;
-                    resumeStatusEl.classList.add('is-error');
+                    if (resumeStatusEl) {
+                        resumeStatusEl.textContent = `Network error: ${e && e.message ? e.message : e}`;
+                        resumeStatusEl.classList.add('is-error');
+                    }
                 } finally {
                     isResumeUploading = false;
                     resumeBtn.disabled = false;

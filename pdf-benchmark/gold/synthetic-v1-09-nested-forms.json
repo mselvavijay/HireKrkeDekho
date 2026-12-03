@@ -1,0 +1,56 @@
+{
+  "document_id": "synthetic-v1-09-nested-forms",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "bbox_pt": [
+            60,
+            696.274,
+            191.004,
+            712.924
+          ],
+          "block_id": "b1",
+          "column": "single",
+          "reading_order": 1,
+          "separator_after": "end",
+          "text": "NESTED FORM"
+        }
+      ],
+      "crop_box_pt": [
+        0.0,
+        0.0,
+        612.0,
+        792.0
+      ],
+      "media_box_pt": [
+        0.0,
+        0.0,
+        612.0,
+        792.0
+      ],
+      "page_number": 1,
+      "rotation_degrees": 0,
+      "user_unit": 1
+    }
+  ],
+  "pdf_sha256": "f3d5f793d0b9de35380b7e382866fb181c7f4b662a12cbb9f0f1b14ae8c3e53d",
+  "schema_version": 1,
+  "source_annotations": [
+    {
+      "annotation_id": "b1-space-1",
+      "block_id": "b1",
+      "codepoint_index": 6,
+      "mapping_source": "WinAnsiEncoding",
+      "mapping_status": "valid",
+      "source_code_hex": "20",
+      "unicode": "U+0020"
+    }
+  ],
+  "verification": {
+    "method": "static fixture text authored independently of PDF extraction",
+    "notes": "Render and visually inspect before using for accuracy claims.",
+    "reviewers": [],
+    "status": "synthetic_spec"
+  }
+}

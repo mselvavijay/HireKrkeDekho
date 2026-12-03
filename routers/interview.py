@@ -21,11 +21,20 @@ async def upload_resume(file: UploadFile = File(...)):
     if ext not in allowed_ext:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported file type")
     # Extract text using the service layer.
+    from services.groq_resume_extractor import analyze_resume_with_groq
     from services.resume_extractor import extract_text_from_file, normalize_text
     try:
         raw_text = extract_text_from_file(file.filename, content)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        message = str(e)
+        if message.startswith(("Failed to read ", "Failed to decode ")):
+            message = "The uploaded file could not be read."
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An unexpected error occurred while processing the upload.",
+        )
     cleaned = normalize_text(raw_text)
     if not cleaned:
         detail = (
@@ -35,10 +44,29 @@ async def upload_resume(file: UploadFile = File(...)):
             else "No readable text found in the uploaded file."
         )
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+    try:
+        analysis = await analyze_resume_with_groq(cleaned)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An unexpected error occurred while processing the upload.",
+        )
     return {
         "success": True,
+        "validation_status": analysis["validation_status"],
+        "extraction_source": analysis["extraction_source"],
         "filename": file.filename,
         "file_type": ext,
         "extracted_text": cleaned,
         "character_count": len(cleaned),
+        "candidate_category": analysis["candidate_category"],
+        "graduation_year": analysis["graduation_year"],
+        "experience_evidence": analysis["experience_evidence"],
+        "direct_skills": analysis["direct_skills"],
+        "project_skills": analysis["project_skills"],
+        "all_skills": analysis["all_skills"],
+        "projects": analysis["projects"],
+        "employment_records": analysis.get("employment_records", []),
     }

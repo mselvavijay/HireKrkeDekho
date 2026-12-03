@@ -1,0 +1,46 @@
+{
+  "document_id": "synthetic-v1-05-large-within-word-gap",
+  "pages": [
+    {
+      "blocks": [
+        {
+          "bbox_pt": [
+            60,
+            695.86,
+            212.0,
+            714.36
+          ],
+          "block_id": "b1",
+          "column": "single",
+          "reading_order": 1,
+          "separator_after": "end",
+          "text": "INFORMATION"
+        }
+      ],
+      "crop_box_pt": [
+        0.0,
+        0.0,
+        612.0,
+        792.0
+      ],
+      "media_box_pt": [
+        0.0,
+        0.0,
+        612.0,
+        792.0
+      ],
+      "page_number": 1,
+      "rotation_degrees": 0,
+      "user_unit": 1
+    }
+  ],
+  "pdf_sha256": "e47ffced6f91cc9d554a626df9bccd2711555389fc50b72d2c14d69704c2ebf7",
+  "schema_version": 1,
+  "source_annotations": [],
+  "verification": {
+    "method": "static fixture text authored independently of PDF extraction",
+    "notes": "Render and visually inspect before using for accuracy claims.",
+    "reviewers": [],
+    "status": "synthetic_spec"
+  }
+}

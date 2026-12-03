@@ -891,8 +891,62 @@
                     <button type="button" id="resume_upload_btn" class="btn-resume btn-resume-full">Upload Resume</button>
                 </div>
                 <div id="resume_status" class="resume-status" aria-live="polite"></div>
+                <div id="resume_analysis_panel" class="resume-analysis-panel" hidden>
+                    <div class="resume-analysis-section" id="resume_status_section">
+                        <h4 class="resume-analysis-heading">Resume Status</h4>
+                        <dl class="resume-meta-grid">
+                            <div class="resume-meta-item" id="resume_meta_validation_row" hidden>
+                                <dt>Validation</dt>
+                                <dd id="resume_meta_validation"></dd>
+                            </div>
+                            <div class="resume-meta-item" id="resume_meta_filename_row" hidden>
+                                <dt>Filename</dt>
+                                <dd id="resume_meta_filename"></dd>
+                            </div>
+                            <div class="resume-meta-item" id="resume_meta_filetype_row" hidden>
+                                <dt>File Type</dt>
+                                <dd id="resume_meta_filetype"></dd>
+                            </div>
+                            <div class="resume-meta-item" id="resume_meta_charcount_row" hidden>
+                                <dt>Characters</dt>
+                                <dd id="resume_meta_charcount"></dd>
+                            </div>
+                        </dl>
+                    </div>
+                    <div class="resume-analysis-section" id="resume_candidate_section">
+                        <h4 class="resume-analysis-heading">Candidate Information</h4>
+                        <dl class="resume-meta-grid">
+                            <div class="resume-meta-item" id="resume_category_row" hidden>
+                                <dt>Category</dt>
+                                <dd><span id="resume_candidate_category" class="resume-category-badge"></span></dd>
+                            </div>
+                            <div class="resume-meta-item" id="resume_graduation_year_row" hidden>
+                                <dt>Graduation Year</dt>
+                                <dd id="resume_graduation_year"></dd>
+                            </div>
+                        </dl>
+                        <div class="resume-subblock" id="resume_experience_block">
+                            <div class="resume-subblock-label">Experience Evidence</div>
+                            <ul id="resume_experience_evidence" class="resume-evidence-list" hidden></ul>
+                            <p id="resume_experience_empty" class="resume-empty-note" hidden>No work or internship experience detected.</p>
+                        </div>
+                    </div>
+                    <div class="resume-analysis-section" id="resume_skills_section">
+                        <h4 class="resume-analysis-heading">Skills</h4>
+                        <div class="resume-subblock" id="resume_direct_skills_block">
+                            <div class="resume-subblock-label">Direct Skills</div>
+                            <div id="resume_direct_skills" class="resume-skill-chips"></div>
+                            <p id="resume_direct_skills_empty" class="resume-empty-note" hidden>No direct skills listed.</p>
+                        </div>
+                        <div class="resume-subblock" id="resume_project_skills_block">
+                            <div class="resume-subblock-label">Project Skills</div>
+                            <div id="resume_project_skills" class="resume-skill-chips"></div>
+                            <p id="resume_project_skills_empty" class="resume-empty-note" hidden>No project technologies detected.</p>
+                        </div>
+                    </div>
+                </div>
                 <details id="resume_extracted_details" class="resume-extracted-details" hidden>
-                    <summary class="resume-extracted-summary">View extracted resume text</summary>
+                    <summary class="resume-extracted-summary">View Extracted Resume Text</summary>
                     <pre id="resume_extracted" class="resume-extracted"></pre>
                 </details>
             </div>
