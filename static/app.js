@@ -51,6 +51,9 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             };
             if (navEl && indicator) {
                 const pills = navEl.querySelectorAll('.tabs-pill');
+                if (window.location.pathname === '/' && !window.location.hash) {
+                    sessionStorage.setItem('hkd_active_nav', '/');
+                }
                 const savedHref = sessionStorage.getItem('hkd_active_nav');
                 const savedPill = [...pills].find(link => link.getAttribute('href') === savedHref);
                 if (savedPill) {
