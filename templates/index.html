@@ -122,7 +122,7 @@
 
 <body>
     <!-- Vanta Topology Background (lazy-loaded after first paint) -->
-    <div id="vanta-bg" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:0.62;overflow:hidden;"></div>
+    <div id="vanta-bg" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:0.62;overflow:hidden;will-change:transform;transform:translateZ(0);"></div>
 
     <!-- Header Navigation -->
     <header class="site-header">
@@ -772,17 +772,26 @@
                 loadScript('https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.1.9/p5.min.js', function () {
                     loadScript('https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.topology.min.js', function () {
                         if (window.VANTA && window.VANTA.TOPOLOGY) {
-                            window.VANTA.TOPOLOGY({
+                            var vantaEffect = window.VANTA.TOPOLOGY({
                                 el: '#vanta-bg',
-                                mouseControls: true,
-                                touchControls: true,
+                                mouseControls: false,
+                                touchControls: false,
                                 gyroControls: false,
                                 minHeight: 200.00,
                                 minWidth: 200.00,
-                                scale: 1.00,
-                                scaleMobile: 1.00,
+                                scale: 2.50,
+                                scaleMobile: 3.00,
                                 color: 0x3b82f6,
                                 backgroundColor: 0x070d18
+                            });
+                            if (vantaEffect && vantaEffect.p5) {
+                                if (typeof vantaEffect.p5.pixelDensity === 'function') vantaEffect.p5.pixelDensity(1);
+                                if (typeof vantaEffect.p5.frameRate === 'function') vantaEffect.p5.frameRate(20);
+                            }
+                            document.addEventListener('visibilitychange', function () {
+                                if (!vantaEffect || !vantaEffect.p5) return;
+                                if (document.hidden && typeof vantaEffect.p5.noLoop === 'function') vantaEffect.p5.noLoop();
+                                else if (!document.hidden && typeof vantaEffect.p5.loop === 'function') vantaEffect.p5.loop();
                             });
                         }
                     });
