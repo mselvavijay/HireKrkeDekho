@@ -3079,8 +3079,8 @@
         /* 4. ACTIVE CONVERSATION THREAD (Linear-style clean stream) */
         .messages-container {
             width: 100%;
-            max-width: 820px;
-            padding: 28px 24px;
+            max-width: 1120px;
+            padding: 28px 32px;
             display: flex;
             flex-direction: column;
             gap: 28px;
@@ -3427,8 +3427,8 @@
         /* 5. COMPOSER (Floating Linear-style command input) */
         .composer-container {
             width: 100%;
-            max-width: 820px;
-            padding: 0 24px 22px;
+            max-width: 1120px;
+            padding: 0 32px 22px;
             margin: 0 auto;
             box-sizing: border-box;
             flex-shrink: 0;
