@@ -23,6 +23,9 @@ except Exception as e:
     print(f"Database initialization notice: {e}")
 
 app = FastAPI(title="CareerBot AI - Executive Talent & Career Intelligence")
+# Guard against Vercel _vendor/fastapi _native_telemetry TypeError with opentelemetry
+if hasattr(app, "_native_telemetry"):
+    app._native_telemetry = None
 
 # 1. CORS Middleware - restrict to production domain and local development
 ALLOWED_ORIGINS = [
