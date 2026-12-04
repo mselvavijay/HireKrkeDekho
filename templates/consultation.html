@@ -139,8 +139,8 @@
                     <div class="rail-profile-card" id="sidebar_profile_badge" onclick="openProfileModal()" role="button" tabindex="0" aria-label="User Profile">
                         <div class="profile-avatar-circle" id="sidebar_user_initials">MS</div>
                         <div class="profile-info-block">
-                            <div class="profile-user-name" id="sidebar_profile_name">Candidate</div>
-                            <div class="profile-synced-label">Profile synced</div>
+                            <div class="profile-user-name" id="sidebar_profile_name" aria-label="User name">Candidate</div>
+                            <div class="profile-synced-label" onclick="openProfileModal()" tabindex="0" role="button">Profile synced</div>
                         </div>
                     </div>
                 </aside>
@@ -220,40 +220,7 @@
                     </div>
                 </main>
 
-                <!-- 6. RIGHT PANEL "ADVISOR CONTEXT" (300px) -->
-                <aside class="advisor-context-panel" id="consultation_right_panel">
-                    <div class="context-panel-header">
-                        <div class="context-panel-label">ADVISOR CONTEXT</div>
-                        <button class="context-drawer-close" type="button" onclick="toggleMobileContextPanel()" aria-label="Close advisor context">&times;</button>
-                    </div>
-
-                    <div class="context-surface-card">
-                        <div class="context-field">
-                            <div class="context-field-label">Name</div>
-                            <div class="context-field-value" id="ctx_user_name">[Not set]</div>
-                        </div>
-                        <div class="context-field">
-                            <div class="context-field-label">Target domain</div>
-                            <div class="context-field-value" id="ctx_target_domain">[Not set]</div>
-                        </div>
-                        <div class="context-field">
-                            <div class="context-field-label">Experience</div>
-                            <div class="context-field-value" id="ctx_experience">[Not set]</div>
-                        </div>
-                        <div class="context-field">
-                            <div class="context-field-label">Core skills</div>
-                            <div class="context-field-value" id="ctx_skills">[Not set]</div>
-                        </div>
-
-                        <a href="javascript:void(0)" onclick="openProfileModal()" class="context-update-link">
-                            Update profile and skills
-                        </a>
-                    </div>
-
-                    <p class="context-helper-text">
-                        The more you add, the sharper the advice. Your details stay private to this consultation.
-                    </p>
-                </aside>
+                
             </div>
         </div>
     </div>
