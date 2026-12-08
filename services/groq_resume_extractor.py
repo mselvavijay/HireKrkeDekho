@@ -29,16 +29,20 @@ from services.resume_extractor import (
     _RESPONSIBILITY_ACTION_START_RE,
     _TITLE_LEVEL_PREFIX_RE,
     _YEAR_RE,
+    _SECTION_ALIASES,
     _build_local_candidate_record,
     _dedupe_primary_employment_blocks,
     _dates_match,
     _dedupe_preserve_order,
     _dedupe_skills,
+    _select_top_five_skills,
     _determine_candidate_category,
+    _extract_candidate_contact_details,
     _extract_experience_evidence,
     _extract_graduation_year,
     _extract_local_header_entities,
     _is_from_projects_or_skills,
+    _is_likely_candidate_name,
     _is_genuine_experience_evidence,
     _is_grounded_in_text,
     _is_valid_technical_skill,
@@ -122,6 +126,7 @@ _SYSTEM_PROMPT = (
     "    {\n"
     '      "project_name": str,\n'
     '      "description": str,\n'
+    '       "domain": str,\n'
     '      "technologies": [str],\n'
     '      "models_or_algorithms": [str],\n'
     '      "features_or_contributions": [str],\n'
@@ -129,23 +134,27 @@ _SYSTEM_PROMPT = (
     '      "quantitative_details": [str]\n'
     "    }\n"
     "  ]\n"
+    '  "achievements": [str],\n'
     "}\n"
     "Rules:\n"
     "- Use only facts explicitly stated in the resume; never invent graduation years, experience, skills, features, or metrics.\n"
     "- In employment_records: extract each verifiable professional employment or internship entry. When Candidate Employment Blocks are provided with block_id values in the input, set block_id to the exact matching block_id; otherwise leave block_id empty. Never invent block IDs. If an entry lists only a title and dates, or only an employer and dates with responsibilities, extract the available fields and leave missing fields empty without inventing or inferring them. Copy exact snippets from the resume into title_evidence, employer_evidence, date_evidence, and responsibility_evidence without paraphrasing. Do not require all fields to appear on one continuous line; title, employer, and dates may appear on separate lines. When multiple roles appear under one employer, extract each distinct role separately. Set is_current to true only when the end date explicitly indicates current employment; otherwise leave it null for application-side verification.\n"
     "- In experience_evidence: include canonical evidence strings for verifiable professional employment or internship entries (e.g. 'Title, Employer, Dates', or 'Title, Dates' / 'Employer, Dates' when one entity is unstated). Never include general summary statements, skill claims, coursework, or academic/personal projects. If no professional employment is present, set experience_evidence to [] and employment_records to [].\n"
-    "- In education_records: extract degree programs (e.g. B.Tech, M.S., Bachelor's, High School). Copy exact snippets from the resume into degree_evidence and year_evidence without paraphrasing. Set graduation_year to the year the degree was completed or expected (int|null).\n"
+    "- In education_records: extract ONLY undergraduate and higher formal academic qualifications—specifically Undergraduate (e.g. B.Tech, B.E., B.Sc., B.Com., B.A., BCA, BBA, Bachelor's), Postgraduate (e.g. M.Tech, M.E., M.S., M.Sc., MCA, MBA, M.A., Master's), and Doctorate (e.g. Ph.D.). Do NOT include 10th, 12th, SSC, SSLC, HSC, Intermediate, MPC/BiPC, High School, Higher Secondary, or sub-undergraduate Diploma records. Extract each undergraduate or higher qualification even when academic years are missing; set graduation_year to the completed or expected graduation year (int|null), or null if no year is stated. Never infer dates from marks, percentages, unrelated dates, or other education records, and never invent institution names, streams, or completion statuses. Copy exact snippets from the resume into degree_evidence and year_evidence without paraphrasing.\n"
     "- In certifications: extract independent certifications, training, or licenses (e.g. AWS Certified, Coursera, PMP). Keep certifications strictly separate from education_records. NEVER use a certification date as graduation_year.\n"
     "- Set top-level graduation_year strictly based on degree completion/expected graduation from education_records, never from certifications or training courses. If no degree graduation year is present, set graduation_year to null.\n"
     "- For candidate_category: classify as 'Experienced' only when verifiable professional employment or internship entries are present in experience_evidence. If no professional experience is present, classify as 'Fresher', unless the resume explicitly confirms the degree was completed/graduated (in which case 'Graduated but not Experienced'). Never infer or assume that a degree is completed merely because it is listed under Education without graduation year or explicit degree-completion wording.\n"
     "- In direct_skills: extract genuine technical, professional, and domain competencies demonstrated across the resume—including Skills sections, Areas of Expertise, Highlights, Professional Summary, Experience/Internship responsibilities, Projects, and Certifications. For each skill, set skill_name to the canonical or extracted skill phrase, copy the verbatim supporting text snippet into evidence, and indicate the source_section (e.g. 'skills', 'experience', 'summary', 'projects', 'certifications'). Never extract standalone job titles (e.g. Senior Software Engineer, Architect, Manager), company/client names, or narrative duties/action verbs from employment experience (e.g. inspects, pick, shipping, support). Never include soft qualities (communication, teamwork), spoken natural languages, degree details, or grades.\n"
     "- For each project, include in technologies and models_or_algorithms ONLY technical skills explicitly mentioned in that project's text. Never infer or invent technologies not mentioned in the project. If a project does not state its technology stack, leave technologies empty.\n"
+    "- For each project, extract its domain from an explicitly stated project category or description. Do not invent a domain when the resume does not provide sufficient evidence. If the domain is unclear or unsupported, return an empty string.\n"
     "- Use standard capitalization for technology names (e.g., Python not python, SQL not sql, JavaScript not javascript).\n"
     "- Use consistent canonical technology names across direct_skills and projects.\n"
     "- Keep distinct technologies and versions separate; never merge similar names like Java and JavaScript or HTML and HTML5.\n"
     "- Strip domain/category labels and URLs from project_name.\n"
     "- Keep implementation contributions in features_or_contributions and explicit performance/metric claims in reported_results without duplicating sentences.\n"
+    "- Extract achievements only when the resume explicitly mentions awards, honors, competition results, academic distinctions, or other independently stated accomplishments. Do not convert ordinary project descriptions or responsibilities into achievements. If none are stated, return an empty list.\n"
     "- Return valid JSON only."
+
 )
 
 class ExtractedEmploymentRecord(BaseModel):
@@ -254,6 +263,7 @@ class ExtractedCertificationRecord(BaseModel):
 class ExtractedProject(BaseModel):
     project_name: str = ""
     description: str = ""
+    domain: str = ""
     technologies: list[str] = Field(default_factory=list)
     models_or_algorithms: list[str] = Field(default_factory=list)
     features_or_contributions: list[str] = Field(default_factory=list)
@@ -306,6 +316,7 @@ class GroqResumeExtraction(BaseModel):
     direct_skills: list[str] = Field(default_factory=list)
     direct_skill_records: list[ExtractedSkillRecord] = Field(default_factory=list)
     projects: list[ExtractedProject] = Field(default_factory=list)
+    achievements: list[str] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod
@@ -727,14 +738,34 @@ _COMMON_STOP_WORDS = {
     'if', 'be', 'so', 'do', 'no', 'up', 'my', 'we', 'he', 'me', 'us', 'am', 'go'
 }
 
+_SKILL_EVIDENCE_ALIAS_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("postgresql", "postgres"),
+    ("kubernetes", "k8s"),
+    ("mongodb", "mongo"),
+    ("scikit-learn", "sklearn"),
+    ("react", "react.js", "reactjs"),
+    ("node.js", "nodejs"),
+    ("next.js", "nextjs"),
+    ("vue.js", "vuejs"),
+    ("express.js", "expressjs", "express"),
+    ("rest apis", "rest api", "rest endpoints", "rest endpoint"),
+    ("c++", "cpp"),
+    ("c#", "csharp"),
+    ("aws", "amazon web services"),
+    ("gcp", "google cloud platform"),
+    ("ci/cd", "cicd", "continuous integration", "continuous deployment"),
+)
 
-def _is_skill_semantically_supported(skill: str, evidence: str) -> bool:
-    """Verify that skill name is genuinely anchored in or semantically supported by the evidence snippet."""
-    if not skill or not evidence:
-        return False
-    norm_skill = _normalize_text_for_matching(skill)
-    norm_ev = _normalize_text_for_matching(evidence)
+_SKILL_EVIDENCE_ALIASES: dict[str, tuple[str, ...]] = {
+    alias: tuple(other for other in group if other != alias)
+    for group in _SKILL_EVIDENCE_ALIAS_GROUPS
+    for alias in group
+}
 
+
+def _skill_phrase_matches_evidence(candidate: str, norm_ev: str, raw_evidence: str) -> bool:
+    """Check whether a single skill form (exact or alias) matches the evidence text."""
+    norm_skill = _normalize_text_for_matching(candidate)
     words = norm_skill.split()
     if not words:
         return False
@@ -753,19 +784,46 @@ def _is_skill_semantically_supported(skill: str, evidence: str) -> bool:
                 token_patterns.append(rf'(?:{stem}|{re.escape(w)})')
             else:
                 token_patterns.append(rf'{re.escape(w)}(?:s|es)?')
-        ordered_phrase_pattern = r'\b' + r'[\s/_-]+'.join(token_patterns) + r'\b'
+        ordered_phrase_pattern = (
+            r'(?<![A-Za-z0-9_+#])'
+            + r'[\s/_-]+'.join(token_patterns)
+            + r'(?![A-Za-z0-9_+#]|\.(?=[A-Za-z0-9]))'
+        )
         if re.search(ordered_phrase_pattern, norm_ev, re.IGNORECASE):
             return True
 
     # 3. Conservative acronym check:
     # Requires acronym to be >= 2 characters, NOT an English stop word,
     # and MUST appear as an explicit uppercase token in the original evidence text (e.g. 'NLP', 'REST', 'CI/CD')
-    content_words = [w for w in re.split(r'[\s-]+', skill) if w and w[0].isalpha()]
+    content_words = [w for w in re.split(r'[\s-]+', candidate) if w and w[0].isalpha()]
     if len(content_words) >= 2:
         acronym = ''.join(w[0] for w in content_words).upper()
         if len(acronym) >= 2 and acronym.lower() not in _COMMON_STOP_WORDS:
-            if re.search(r'\b' + re.escape(acronym) + r'\b', evidence):
+            if re.search(r'\b' + re.escape(acronym) + r'\b', raw_evidence):
                 return True
+
+    return False
+
+
+def _is_skill_semantically_supported(skill: str, evidence: str) -> bool:
+    """Verify that skill name is genuinely anchored in or semantically supported by the evidence snippet."""
+    if not skill or not evidence:
+        return False
+    norm_ev = _normalize_text_for_matching(evidence)
+    if _skill_phrase_matches_evidence(skill, norm_ev, evidence):
+        return True
+
+    # Check canonical technology aliases (e.g. PostgreSQL <-> Postgres, Kubernetes <-> K8s)
+    alias_key = skill.strip().lower()
+    for alias in _SKILL_EVIDENCE_ALIASES.get(alias_key, ()):
+        if _skill_phrase_matches_evidence(alias, norm_ev, evidence):
+            return True
+    if (
+        alias_key in {"node.js", "nodejs"}
+        and re.search(r'(?<![A-Za-z0-9_])Node(?![A-Za-z0-9_+#]|\.(?=[A-Za-z0-9]))', evidence)
+        and re.search(r'\b(?:express|npm|javascript|backend|service|server|runtime)\b', evidence, re.IGNORECASE)
+    ):
+        return True
 
     return False
 
@@ -802,7 +860,12 @@ def _build_analysis_from_groq(
     if sections is None:
         sections = parse_resume_sections(text) if text else {}
 
-    from services.resume_extractor import extract_direct_skills, extract_projects as extract_local_projects
+    from services.resume_extractor import (
+        _normalize_skill,
+        _skill_canonical_key,
+        extract_direct_skills,
+        extract_projects as extract_local_projects,
+    )
     local_direct_skills = extract_direct_skills(sections) if sections else []
 
     skills_lines = sections.get("skills", []) if sections else []
@@ -857,13 +920,29 @@ def _build_analysis_from_groq(
         if has_valid_evidence:
             groq_direct.append(s)
 
+    possible_skills = groq_direct + local_direct_skills
+    known_acronyms = {
+        cleaned.lower()
+        for raw in possible_skills
+        if (cleaned := raw.strip(" •◦▪\t").rstrip("."))
+        and 2 <= len(cleaned) <= 6
+        and cleaned.isupper()
+        and cleaned.isalpha()
+    }
+    groq_skill_keys = {
+        _skill_canonical_key(_normalize_skill(skill), known_acronyms=known_acronyms)
+        for skill in groq_direct
+        if skill.strip()
+    }
     local_direct = [
         s for s in local_direct_skills
         if _is_valid_technical_skill(s, sections=sections)
         and _is_local_skill_candidate_supported(s, text)
+        and _skill_canonical_key(_normalize_skill(s), known_acronyms=known_acronyms) not in groq_skill_keys
     ]
-    # Groq is the primary candidate source; local candidates are a fallback only.
-    direct_skills = _dedupe_skills(groq_direct if groq_direct else local_direct)
+    direct_skills = _dedupe_skills(groq_direct + local_direct)
+    if any(skill.strip().lower() == "rest apis" for skill in groq_direct) and "REST" in direct_skills:
+        direct_skills[direct_skills.index("REST")] = "REST APIs"
 
     # Project processing and technology grounding
     raw_project_lines = sections.get("projects", []) if sections else []
@@ -958,7 +1037,7 @@ def _build_analysis_from_groq(
             if other_core_text and _is_grounded_in_text(tech, other_projects_text):
                 if not _is_grounded_in_text(tech, proj_core_text):
                     return False
-            if _is_grounded_in_text(tech, project_self_text):
+            if _is_grounded_in_text(tech, project_self_text) or _is_skill_semantically_supported(tech, project_self_text):
                 return True
             if matched_block_lines:
                 return False
@@ -1188,13 +1267,54 @@ def _build_analysis_from_groq(
     )[:10]
     has_experience = len(verified_records) > 0
 
-    # Ground degree-completion and pursuing evidence strictly from education section and degree records
+    def _degree_rank(degree_text: str) -> int:
+        """Rank academic qualification level deterministically.
+
+        Doctorate (5) > Postgraduate (4) > Undergraduate (3) > Diploma (2)
+        > Higher Secondary (1) > Secondary (0) > Unknown (-1).
+        Only rank >= 3 (Undergraduate and higher) is retained in education_records.
+        """
+        d = (degree_text or "").lower()
+        if re.search(r'\b(?:ph\.?\s*d|d\.?\s*phil|doctorate|doctoral)\b', d):
+            return 5
+        if re.search(
+            r'\b(?:m\.?\s*tech|m\.?\s*e\.?|m\.?\s*s\.?|m\.?\s*sc|m\.?\s*com|m\.?\s*a\.?|'
+            r'm\.?\s*des|m\.?\s*arch|m\.?\s*pharm|m\.?\s*phil|ll\.?\s*m|mca|mba|master|post[\s-]?graduate)\b',
+            d,
+        ):
+            return 4
+        if re.search(
+            r'\b(?:b\.?\s*tech|b\.?\s*e\.?|b\.?\s*sc|b\.?\s*com|b\.?\s*a\.?|'
+            r'b\.?\s*des|b\.?\s*arch|b\.?\s*pharm|b\.?\s*ed|b\.?\s*s\.?|ll\.?\s*b|mbbs|'
+            r'bca|bba|bachelor|under[\s-]?graduate)\b',
+            d,
+        ):
+            return 3
+        if re.search(r'\b(?:diploma|polytechnic|associate)\b', d):
+            return 2
+        if re.search(
+            r'\b(?:higher\s+secondary|senior\s+secondary|12th|class\s*(?:xii|12)|'
+            r'hsc|intermediate|junior\s+college|mpc|bipc|puc|plus\s+two)\b',
+            d,
+        ):
+            return 1
+        if re.search(r'\b(?:10th|class\s*(?:x|10)|ssc|sslc|matriculation|secondary\s+school|high\s+school)\b', d):
+            return 0
+        return -1
+
+    # Retain only undergraduate (rank >= 3) and higher qualifications
+    filtered_education_records = [
+        r for r in parsed.education_records
+        if _degree_rank(f"{r.degree} {r.degree_evidence}") >= 3
+    ]
+
+    # Ground degree-completion and pursuing evidence strictly from education section and retained degree records
     edu_lines = sections.get('education', []) if sections else []
     edu_text = "\n".join(edu_lines)
     degree_snippets = [edu_text] + [
-        r.degree_evidence for r in parsed.education_records if r.degree_evidence
+        r.degree_evidence for r in filtered_education_records if r.degree_evidence
     ] + [
-        r.year_evidence for r in parsed.education_records if r.year_evidence
+        r.year_evidence for r in filtered_education_records if r.year_evidence
     ]
     edu_combined = "\n".join(s for s in degree_snippets if s)
 
@@ -1204,9 +1324,9 @@ def _build_analysis_from_groq(
     has_degree_hint = bool(_DEGREE_HINT_RE.search(edu_combined))
     now_year = datetime.now().year
 
-    # Isolate graduation year to verified degree records and prevent certification/employment contamination
+    # Isolate graduation year to verified undergraduate+ degree records and prevent certification/employment contamination
     degree_years = [
-        r.graduation_year for r in parsed.education_records
+        r.graduation_year for r in filtered_education_records
         if r.graduation_year is not None
     ]
     cert_years = {
@@ -1221,8 +1341,9 @@ def _build_analysis_from_groq(
         for m in _YEAR_RE.finditer(val)
     }
 
+    has_excluded_only_groq_edu = bool(parsed.education_records) and not filtered_education_records
     valid_edu_years = set(degree_years)
-    if local_grad_year:
+    if local_grad_year and not has_excluded_only_groq_edu:
         valid_edu_years.add(local_grad_year)
 
     # Discard graduation_year if contaminated by certifications or employment dates without degree backing
@@ -1232,10 +1353,33 @@ def _build_analysis_from_groq(
     elif grad_cand in employment_years and grad_cand not in valid_edu_years:
         grad_cand = None
 
-    def _is_degree_year_pursuing(year: int) -> bool:
-        """Check whether a specific graduation year belongs to an ongoing or pursuing degree."""
+    def _is_degree_year_pursuing(
+        year: int,
+        rec: ExtractedEducationRecord | None = None,
+    ) -> bool:
+        """Check whether a specific degree record (or year, when no record is given) is ongoing/pursuing."""
+        if rec is not None:
+            snippet = f"{rec.degree_evidence} {rec.year_evidence}".strip()
+            if snippet:
+                return bool(_PURSUING_HINT_RE.search(snippet) or _ONGOING_RANGE_RE.search(snippet))
+
+            year_str = str(year)
+            identity_tokens = [
+                tok.lower()
+                for tok in (rec.degree, rec.institution)
+                if tok and tok.strip()
+            ]
+            for line in edu_lines:
+                if year_str not in line:
+                    continue
+                if identity_tokens and not any(tok in line.lower() for tok in identity_tokens):
+                    continue
+                if _PURSUING_HINT_RE.search(line) or _ONGOING_RANGE_RE.search(line):
+                    return True
+            return False
+
         matching_deg = [
-            r for r in parsed.education_records
+            r for r in filtered_education_records
             if r.graduation_year == year or (r.year_evidence and str(year) in r.year_evidence)
         ]
         for r in matching_deg:
@@ -1254,10 +1398,13 @@ def _build_analysis_from_groq(
 
         return False
 
-    def _assign_degree_year(cand_year: int) -> int | None:
+    def _assign_degree_year(
+        cand_year: int,
+        rec: ExtractedEducationRecord | None = None,
+    ) -> int | None:
         """Validate candidate degree year, resolving past/current pursuing years to None."""
         nonlocal is_pursuing
-        if _is_degree_year_pursuing(cand_year):
+        if _is_degree_year_pursuing(cand_year, rec=rec):
             is_pursuing = True
             if cand_year <= now_year:
                 # Past/current year on an incomplete/pursuing degree is ambiguous; do not treat as completed
@@ -1266,19 +1413,92 @@ def _build_analysis_from_groq(
             return cand_year
         return cand_year
 
+    def _select_multi_degree_year() -> int | None:
+        """Select a single top-level graduation_year from multiple valid undergraduate+ education records.
+
+        Tiering rules:
+        - Completed undergraduate+ (rank >= 3) takes highest priority (e.g. completed B.Tech beats pursuing M.Tech).
+        - Future pursuing undergraduate+ (rank >= 3, year > now_year) follows.
+        - Current-year pursuing undergraduate+ (rank >= 3, year == now_year) routes through _assign_degree_year()
+          to preserve pursuing status and return None.
+        - Remaining unknown-status records follow conservatively.
+        """
+        explicit_completed: list[tuple[int, int, ExtractedEducationRecord]] = []
+        unknown_status: list[tuple[int, int, ExtractedEducationRecord]] = []
+        future_pursuing: list[tuple[int, int, ExtractedEducationRecord]] = []
+        current_pursuing: list[tuple[int, int, ExtractedEducationRecord]] = []
+
+        for rec in filtered_education_records:
+            if rec.graduation_year is None or rec.graduation_year not in valid_edu_years:
+                continue
+            pursuing_rec = _is_degree_year_pursuing(rec.graduation_year, rec=rec)
+            rank = _degree_rank(f"{rec.degree} {rec.degree_evidence}")
+            snippet = f"{rec.degree_evidence} {rec.year_evidence}"
+            year_str = str(rec.graduation_year)
+            explicitly_completed = (not pursuing_rec) and (
+                rec.graduation_year < now_year
+                or bool(_DEGREE_COMPLETED_RE.search(snippet))
+                or any(year_str in ln and _DEGREE_COMPLETED_RE.search(ln) for ln in edu_lines)
+            )
+
+            if explicitly_completed:
+                explicit_completed.append((rank, rec.graduation_year, rec))
+            elif pursuing_rec:
+                if rec.graduation_year > now_year:
+                    future_pursuing.append((rank, rec.graduation_year, rec))
+                elif rec.graduation_year == now_year:
+                    current_pursuing.append((rank, rec.graduation_year, rec))
+            else:
+                unknown_status.append((rank, rec.graduation_year, rec))
+
+        postsec_completed = [c for c in explicit_completed if c[0] >= 2]
+        school_completed = [c for c in explicit_completed if 0 <= c[0] < 2]
+        unknown_completed = [c for c in explicit_completed if c[0] < 0]
+        postsec_future_pursuing = [c for c in future_pursuing if c[0] >= 2]
+        postsec_current_pursuing = [c for c in current_pursuing if c[0] >= 2]
+
+        if postsec_completed:
+            best = max(postsec_completed, key=lambda item: (item[0], item[1]))
+            return _assign_degree_year(best[1], rec=best[2])
+        if postsec_future_pursuing:
+            best = max(postsec_future_pursuing, key=lambda item: (item[0], item[1]))
+            return _assign_degree_year(best[1], rec=best[2])
+        if postsec_current_pursuing:
+            best = max(postsec_current_pursuing, key=lambda item: (item[0], item[1]))
+            return _assign_degree_year(best[1], rec=best[2])
+        if school_completed:
+            best = max(school_completed, key=lambda item: (item[0], item[1]))
+            return _assign_degree_year(best[1], rec=best[2])
+        if future_pursuing:
+            best = max(future_pursuing, key=lambda item: (item[0], item[1]))
+            return _assign_degree_year(best[1], rec=best[2])
+        if current_pursuing:
+            best = max(current_pursuing, key=lambda item: (item[0], item[1]))
+            return _assign_degree_year(best[1], rec=best[2])
+        if unknown_completed:
+            best = max(unknown_completed, key=lambda item: (item[0], item[1]))
+            return _assign_degree_year(best[1], rec=best[2])
+        if unknown_status:
+            best = max(unknown_status, key=lambda item: (item[0], item[1]))
+            return _assign_degree_year(best[1], rec=best[2])
+        return None
+
     # Handle multiple degrees conservatively:
-    # Use graduation year only when grounded in a relevant degree record or education evidence.
-    # If multiple degrees make the graduation year ambiguous, preserve None rather than guessing with max().
+    # When multiple valid degree years exist, resolve deterministically across education_records
+    # so a lower-priority parsed.graduation_year cannot override a higher-priority completed degree.
     graduation_year: int | None = None
-    if grad_cand is not None and grad_cand in valid_edu_years:
+    if len(valid_edu_years) > 1 and degree_years:
+        graduation_year = _select_multi_degree_year()
+    elif grad_cand is not None and grad_cand in valid_edu_years:
         graduation_year = _assign_degree_year(grad_cand)
     elif len(valid_edu_years) == 1:
         sole_year = next(iter(valid_edu_years))
         graduation_year = _assign_degree_year(sole_year)
-    elif local_grad_year is not None and not degree_years:
+    elif degree_years:
+        graduation_year = _select_multi_degree_year()
+    elif local_grad_year is not None and not has_excluded_only_groq_edu:
         graduation_year = _assign_degree_year(local_grad_year)
     else:
-        # Multiple degrees with conflicting years, or ungrounded model claim: preserve None
         graduation_year = None
 
     candidate_category = _determine_candidate_category(
@@ -1291,6 +1511,13 @@ def _build_analysis_from_groq(
         fallback_category=parsed.candidate_category,
     )
 
+    top_skills = _select_top_five_skills(
+        all_skills,
+        sections=sections,
+        projects=projects,
+        employment_records=grounded_employment_records,
+    )
+
     return {
         "validation_status": "valid",
         "extraction_source": "groq",
@@ -1300,9 +1527,10 @@ def _build_analysis_from_groq(
         "direct_skills": direct_skills,
         "project_skills": project_skills,
         "all_skills": all_skills,
+        "top_skills": top_skills,
         "projects": projects,
         "employment_records": grounded_employment_records,
-        "education_records": [rec.model_dump() for rec in parsed.education_records],
+        "education_records": [rec.model_dump() for rec in filtered_education_records],
         "certifications": [rec.model_dump() for rec in parsed.certifications],
     }
 
@@ -1523,7 +1751,14 @@ async def _call_groq_single(
         finish_reason = choice.get("finish_reason")
         raw_content = choice["message"]["content"]
         try:
-            parsed = GroqResumeExtraction.model_validate(json.loads(raw_content))
+            parsed_payload = json.loads(raw_content)
+            if finish_reason == "length":
+                raise _GroqResponseParseError(
+                    ValueError("Groq response was truncated."),
+                    finish_reason=finish_reason,
+                    http_status=response.status_code,
+                )
+            parsed = GroqResumeExtraction.model_validate(parsed_payload)
         except (json.JSONDecodeError, KeyError, IndexError, TypeError, ValueError, ValidationError) as exc:
             raise _GroqResponseParseError(
                 exc,
@@ -1567,6 +1802,20 @@ async def _call_groq_single(
 
 _PII_PLACEHOLDER_RE = re.compile(r'PII_[A-Z]+_\d+')
 _EMAIL_MASK_RE = re.compile(r'(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+(?![\w-])')
+_SOCIAL_URL_MASK_RE = re.compile(
+    r'\b(?:https?://|www\.)?(?:[\w-]+\.)?(?:linkedin\.com|github\.com)/[^\s<>()]+',
+    re.IGNORECASE,
+)
+_PROJECT_GITHUB_REPO_URL_RE = re.compile(
+    r'\b(?:https?://|www\.)?github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+[^\s<>()]*',
+    re.IGNORECASE,
+)
+_SOCIAL_HANDLE_MASK_RE = re.compile(
+    r'(\b(?:LinkedIn|GitHub)\s*:\s*)(@?[A-Za-z0-9_.-]+)(?=\s*(?:$|[|,;]))',
+    re.IGNORECASE | re.MULTILINE,
+)
+_SOCIAL_LABEL_LINE_RE = re.compile(r'(?im)^(\s*(?:LinkedIn|GitHub)\s*:\s*)([^\r\n]*)$')
+_SOCIAL_AT_HANDLE_RE = re.compile(r'(?<![\w])@[A-Za-z0-9_.-]+')
 _URL_MASK_RE = re.compile(r'\b(?:https?://|www\.)[^\s<>()]+', re.IGNORECASE)
 _IPV4_MASK_RE = re.compile(r'\b(?:\d{1,3}\.){3}\d{1,3}\b')
 _ADDRESS_MASK_RE = re.compile(
@@ -1574,14 +1823,25 @@ _ADDRESS_MASK_RE = re.compile(
     r'(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Dr|Boulevard|Blvd|Way|Court|Ct|Place|Pl)\b\.?',
     re.IGNORECASE,
 )
+_ADDRESS_LABEL_MASK_RE = re.compile(
+    r'(?im)^(\s*(?:(?:Current|Permanent|Residential|Home|Mailing)\s+)?'
+    r'(?:Address|Location|City)\s*:\s*)([^\r\n]+)$'
+)
 _PHONE_MASK_RE = re.compile(
-    r'(?<![\w])(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)\d{3}[\s.-]?\d{4}(?![\w])'
+    r'(?<![\w])(?:'
+    r'(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}'
+    r'|(?:\+?91[\s.-]?|0)?[6-9]\d{4}[\s.-]?\d{5}'
+    r'|\+\d{1,3}[\s.-]\(?\d{1,4}\)?(?:[\s.-]\d{2,5}){2,4}'
+    r')(?![\w])'
 )
 _LONG_ID_MASK_RE = re.compile(r'\b\d{9,}\b')
-_PERSON_NAME_RE = re.compile(r"^[A-Z][A-Za-z'’\-]+(?:\s+[A-Z][A-Za-z'’\-]+){1,3}$")
 _PERSON_LABEL_RE = re.compile(
-    r"\b(?:Name|Candidate)\s*:\s*([A-Z][A-Za-z'’\-]+(?:\s+[A-Z][A-Za-z'’\-]+){1,3})"
+    r"\b(?:Name|Candidate)\s*:\s*([^\W\d_][^\W\d_’'-]*(?:\s+[^\W\d_][^\W\d_’'-]*){1,3})"
 )
+_NON_PERSON_HEADER_WORDS = {
+    'resume', 'curriculum vitae', 'cv', 'summary', 'profile', 'objective',
+    'education', 'skills', 'experience', 'projects', 'certifications', 'contact',
+}
 
 
 def mask_pii(text: str) -> tuple[str, list[str]]:
@@ -1608,29 +1868,101 @@ def mask_pii(text: str) -> tuple[str, list[str]]:
     def sub(pattern: re.Pattern[str], kind: str, value: str) -> str:
         return pattern.sub(lambda m: placeholder(kind, m.group(0)), value)
 
+    detected_person_names: list[str] = []
     lines = text.split("\n")
+    non_empty_checked = 0
     for idx, line in enumerate(lines):
-        if not line.strip():
+        stripped = line.strip()
+        if not stripped:
             continue
+        non_empty_checked += 1
+        if non_empty_checked > 5:
+            break
         segments = line.split("|")
-        name_match = _PERSON_NAME_RE.match(segments[0].strip())
-        if name_match:
-            segments[0] = placeholder("PERSON", name_match.group(0))
+        first_seg = segments[0].strip()
+        name_match = _is_likely_candidate_name(first_seg)
+        if (
+            name_match
+            and non_empty_checked == 1
+            and first_seg.lower() not in _NON_PERSON_HEADER_WORDS
+            and not _BROAD_ROLE_KEYWORD_RE.search(first_seg)
+        ):
+            person_val = first_seg
+            detected_person_names.append(person_val)
+            segments[0] = placeholder("PERSON", person_val)
             lines[idx] = "|".join(segments)
-        else:
-            label_match = _PERSON_LABEL_RE.search(line)
-            if label_match:
-                lines[idx] = (
-                    line[: label_match.start(1)]
-                    + placeholder("PERSON", label_match.group(1))
-                    + line[label_match.end(1):]
-                )
-        break
+            break
+        label_match = _PERSON_LABEL_RE.search(line)
+        if label_match:
+            person_val = label_match.group(1)
+            detected_person_names.append(person_val)
+            lines[idx] = (
+                line[: label_match.start(1)]
+                + placeholder("PERSON", person_val)
+                + line[label_match.end(1):]
+            )
+            break
 
     masked = "\n".join(lines)
+    section_aliases = {
+        alias.lower(): section
+        for section, aliases in _SECTION_ALIASES.items()
+        for alias in aliases
+    }
+    active_section: str | None = None
+
+    def remove_project_repository(match: re.Match[str]) -> str:
+        placeholder("URL", match.group(0))
+        return ""
+
+    for idx, line in enumerate(lines):
+        heading = re.sub(r'^[#>*\s]+|[\s:*_]+$', '', line).lower()
+        if heading in section_aliases:
+            active_section = section_aliases[heading]
+        if active_section == "projects":
+            lines[idx] = _PROJECT_GITHUB_REPO_URL_RE.sub(remove_project_repository, line)
+    masked = "\n".join(lines)
+    local_location = _extract_candidate_contact_details(text)["location"]
+    if local_location:
+        masked_lines = masked.split("\n")
+        for idx, line in enumerate(masked_lines[:8]):
+            if local_location in line and not _ADDRESS_LABEL_MASK_RE.match(line):
+                masked_lines[idx] = line.replace(
+                    local_location,
+                    placeholder("ADDRESS", local_location),
+                    1,
+                )
+                break
+        masked = "\n".join(masked_lines)
+    for person_val in detected_person_names:
+        masked = re.sub(
+            r'\b' + re.escape(person_val) + r'\b',
+            placeholder("PERSON", person_val),
+            masked,
+        )
     masked = sub(_EMAIL_MASK_RE, "EMAIL", masked)
+    masked = _SOCIAL_LABEL_LINE_RE.sub(
+        lambda m: m.group(1)
+        + _SOCIAL_AT_HANDLE_RE.sub(
+            lambda handle: placeholder("URL", handle.group(0)),
+            m.group(2),
+        ),
+        masked,
+    )
+    masked = sub(_SOCIAL_URL_MASK_RE, "URL", masked)
     masked = sub(_URL_MASK_RE, "URL", masked)
+    masked = _SOCIAL_HANDLE_MASK_RE.sub(lambda m: m.group(1) + placeholder("URL", m.group(2)), masked)
     masked = sub(_IPV4_MASK_RE, "ID", masked)
+    masked = _ADDRESS_LABEL_MASK_RE.sub(
+        lambda m: m.group(1) + placeholder("ADDRESS", m.group(2).strip()),
+        masked,
+    )
+    address_lines = masked.split("\n")
+    for idx, line in enumerate(address_lines):
+        address_match = _ADDRESS_MASK_RE.search(line)
+        if line.lstrip()[:1].isdigit() and address_match:
+            address_lines[idx] = placeholder("ADDRESS", address_match.group(0))
+    masked = "\n".join(address_lines)
     masked = sub(_ADDRESS_MASK_RE, "ADDRESS", masked)
     masked = sub(_PHONE_MASK_RE, "PHONE", masked)
     masked = sub(_LONG_ID_MASK_RE, "ID", masked)
@@ -1650,6 +1982,9 @@ async def analyze_resume_with_groq(text: str) -> dict:
     # Pre-validate locally before spending API tokens; ValueError propagates as HTTP 400.
     validate_no_emojis(text)
     validate_resume_content(text)
+
+    # Extract candidate contact details locally before redacting text for external LLM calls.
+    contact_details = _extract_candidate_contact_details(text)
 
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
@@ -1729,6 +2064,8 @@ async def analyze_resume_with_groq(text: str) -> dict:
         result = _build_analysis_from_groq(
             parsed, masked_text, candidate_blocks=candidate_blocks, sections=sections
         )
+        for field_name in ("name", "email", "phone", "location", "linkedin", "github"):
+            result[field_name] = contact_details[field_name]
         return result
     except (
         httpx.TimeoutException,

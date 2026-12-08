@@ -151,20 +151,19 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
         function renderResumeAnalysis(data) {
             if (!resumeAnalysisPanel || !data || typeof data !== 'object') return;
+            const selectedFile = resumeInput && resumeInput.files.length ? resumeInput.files[0] : null;
+            const fileName = selectedFile ? selectedFile.name : '';
+            const fileTypeLabel = fileName.includes('.')
+                ? fileName.split('.').pop().toUpperCase()
+                : '';
             const validationLabel = typeof data.validation_status === 'string' && data.validation_status.trim()
                 ? data.validation_status.trim().toUpperCase()
                 : '';
-            const fileTypeLabel = typeof data.file_type === 'string' && data.file_type.trim()
-                ? data.file_type.trim().toUpperCase()
-                : '';
-            const charCountLabel = typeof data.character_count === 'number' && Number.isFinite(data.character_count)
-                ? data.character_count.toLocaleString()
-                : '';
 
             setMetaField('resume_meta_validation_row', 'resume_meta_validation', validationLabel);
-            setMetaField('resume_meta_filename_row', 'resume_meta_filename', data.filename);
+            setMetaField('resume_meta_filename_row', 'resume_meta_filename', fileName);
             setMetaField('resume_meta_filetype_row', 'resume_meta_filetype', fileTypeLabel);
-            setMetaField('resume_meta_charcount_row', 'resume_meta_charcount', charCountLabel);
+            setMetaField('resume_meta_charcount_row', 'resume_meta_charcount', null);
 
             setMetaField('resume_category_row', 'resume_candidate_category', data.candidate_category);
             setMetaField(
@@ -194,8 +193,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 }
             }
 
-            renderSkillChips('resume_direct_skills', 'resume_direct_skills_empty', data.direct_skills, '');
-            renderSkillChips('resume_project_skills', 'resume_project_skills_empty', data.project_skills, 'resume-skill-chip--project');
+            const topSkills = Array.isArray(data.top_skills) ? data.top_skills.slice(0, 5) : [];
+            renderSkillChips('resume_top_skills', 'resume_top_skills_empty', topSkills, '');
 
             resumeAnalysisPanel.hidden = false;
         }
@@ -244,19 +243,11 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     let data = null;
                     try { data = await res.json(); } catch (_) {}
                     if (res.ok && data && typeof data === 'object') {
-                        const txt = typeof data.extracted_text === 'string' ? data.extracted_text : '';
-                        const charCount = typeof data.character_count === 'number' && Number.isFinite(data.character_count)
-                            ? data.character_count
-                            : txt.length;
                         if (resumeStatusEl) {
-                            resumeStatusEl.textContent = `Resume analyzed successfully (${charCount.toLocaleString()} characters).`;
+                            resumeStatusEl.textContent = 'Resume analyzed successfully.';
                             resumeStatusEl.classList.add('is-success');
                         }
                         renderResumeAnalysis(data);
-                        if (txt && resumeExtractedEl && resumeDetailsEl) {
-                            resumeExtractedEl.textContent = txt;
-                            resumeDetailsEl.hidden = false;
-                        }
                     } else {
                         const errMsg = (data && data.detail) ? data.detail : `Error ${res.status}`;
                         if (resumeStatusEl) {

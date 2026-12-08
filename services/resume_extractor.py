@@ -633,8 +633,11 @@ _SKILL_ALIASES: dict[str, str] = {
     'sql': 'SQL',
     'mysql': 'MySQL',
     'postgresql': 'PostgreSQL',
+    'postgres': 'PostgreSQL',
     'mongodb': 'MongoDB',
     'sqlite': 'SQLite',
+    'kubernetes': 'Kubernetes',
+    'k8s': 'Kubernetes',
     'srcnn': 'SRCNN',
     'cnn': 'CNN',
     't5': 'T5',
@@ -1426,10 +1429,17 @@ def _extract_graduation_year(sections: dict[str, list[str]]) -> tuple[int | None
     if not edu_lines:
         return None, False
 
-    edu_text = "\n".join(edu_lines)
+    relevant_lines = [
+        line for line in edu_lines
+        if not (_LOCAL_EDU_EXCLUDED_RE.search(line) and not _LOCAL_EDU_QUALIFICATION_RE.search(line))
+    ]
+    if not relevant_lines:
+        return None, False
+
+    edu_text = "\n".join(relevant_lines)
     is_pursuing = bool(_PURSUING_HINT_RE.search(edu_text))
     years: list[int] = []
-    for line in edu_lines:
+    for line in relevant_lines:
         # Strip ongoing ranges like "2024 - Present" so the start year isn't mistaken for graduation year.
         cleaned_line = _ONGOING_RANGE_RE.sub('', line)
         range_matches = _YEAR_RANGE_RE.findall(cleaned_line)
@@ -1445,6 +1455,138 @@ def _extract_graduation_year(sections: dict[str, list[str]]) -> tuple[int | None
     if not years:
         return None, is_pursuing
     return max(years), is_pursuing
+
+
+_LOCAL_EDU_QUALIFICATION_RE = re.compile(
+    r'\b(?:'
+    r'ph\.?\s*d|d\.?\s*phil|doctorate|doctoral|'
+    r'm\.?\s*tech|m\.?\s*e\.?|m\.?\s*s\.?|m\.?\s*sc|m\.?\s*com|m\.?\s*a\.?|'
+    r'm\.?\s*des|m\.?\s*arch|m\.?\s*pharm|m\.?\s*phil|ll\.?\s*m|mca|mba|master(?:\'s|\s+of|\s+in)?|post[\s-]?graduate|'
+    r'b\.?\s*tech|b\.?\s*e\.?|b\.?\s*sc|b\.?\s*com|b\.?\s*a\.?|'
+    r'b\.?\s*des|b\.?\s*arch|b\.?\s*pharm|b\.?\s*ed|b\.?\s*s\.?|ll\.?\s*b|mbbs|'
+    r'bca|bba|bachelor(?:\'s|\s+of|\s+in)?|under[\s-]?graduate'
+    r')\b',
+    re.IGNORECASE,
+)
+_LOCAL_EDU_EXCLUDED_RE = re.compile(
+    r'\b(?:'
+    r'diploma(?:\s+in\b)?|polytechnic|associate\s+degree|'
+    r'higher\s+secondary|senior\s+secondary|12th|class\s*(?:xii|12)|hsc|intermediate|junior\s+college|'
+    r'mpc|bipc|cec|mec|puc|plus\s+two|'
+    r'10th|class\s*(?:x|10)|ssc|sslc|matriculation|secondary\s+school|high\s+school'
+    r')\b',
+    re.IGNORECASE,
+)
+_LOCAL_EDU_MARKS_RE = re.compile(
+    r'^(?:marks|cgpa|sgpa|gpa|percentage|score|grade|aggregate)\b',
+    re.IGNORECASE,
+)
+_LOCAL_EDU_CERT_NOISE_RE = re.compile(
+    r'\b(?:certified|certification|certificate|coursera|udemy|edx|nanodegree|license|bootcamp)\b',
+    re.IGNORECASE,
+)
+
+
+def _extract_edu_year_from_line(line: str) -> tuple[int | None, str]:
+    """Extract a valid graduation/expected year and year_evidence from an education line without using marks."""
+    if _LOCAL_EDU_MARKS_RE.match(line.strip()):
+        return None, ""
+    # Strip fraction-style marks like 964/1000 or 1800/2000 before scanning years
+    sanitized = re.sub(r'\b\d+\s*/\s*\d+\b', '', line)
+    if _ONGOING_RANGE_RE.search(sanitized):
+        m_ongoing = _ONGOING_RANGE_RE.search(sanitized)
+        return None, m_ongoing.group(0).strip() if m_ongoing else ""
+
+    range_matches = list(_YEAR_RANGE_RE.finditer(sanitized))
+    if range_matches:
+        m = range_matches[-1]
+        start_y, end_y = m.group(1), m.group(2)
+        if len(end_y) == 2:
+            end_y = start_y[:2] + end_y
+        year_int = int(end_y)
+        if 1950 <= year_int <= 2040:
+            return year_int, m.group(0).strip()
+
+    year_matches = [m for m in _YEAR_RE.finditer(sanitized) if 1950 <= int(m.group(1)) <= 2040]
+    if year_matches:
+        m = year_matches[-1]
+        return int(m.group(1)), m.group(0).strip()
+    return None, ""
+
+
+def _extract_edu_institution_from_text(text: str) -> str:
+    """Extract an institution name from a line if an institution indicator is present."""
+    cleaned = re.sub(r'\([^)]*\)', '', text)
+    cleaned = _YEAR_RANGE_RE.sub('', cleaned)
+    cleaned = _YEAR_RE.sub('', cleaned)
+    for part in re.split(r'\s*[,|–—-]\s*', cleaned):
+        seg = part.strip(' .:-–—')
+        if not seg or _LOCAL_EDU_MARKS_RE.match(seg):
+            continue
+        if _INSTITUTION_RE.search(seg) and not _LOCAL_EDU_QUALIFICATION_RE.search(seg):
+            return seg
+    return ""
+
+
+def _extract_education_records_locally(sections: dict[str, list[str]]) -> list[dict]:
+    """Deterministically extract structured undergraduate+ academic records from the Education section."""
+    edu_lines = sections.get('education', [])
+    if not edu_lines:
+        return []
+
+    records: list[dict] = []
+    seen_keys: set[tuple[str, str, int | None]] = set()
+    last_was_excluded = False
+
+    for raw in edu_lines:
+        line = _strip_bullet_prefix(raw).strip()
+        if not line or _LOCAL_EDU_CERT_NOISE_RE.search(line):
+            continue
+
+        has_qual = bool(_LOCAL_EDU_QUALIFICATION_RE.search(line))
+        is_excluded = bool(_LOCAL_EDU_EXCLUDED_RE.search(line)) and not has_qual
+        if is_excluded:
+            last_was_excluded = True
+            continue
+
+        if has_qual:
+            last_was_excluded = False
+            grad_year, year_ev = _extract_edu_year_from_line(line)
+            institution = _extract_edu_institution_from_text(line)
+            # Build concise degree label by stripping trailing year/institution segments
+            degree_part = re.split(r'\s*[|–—]\s*|\s+-\s+', line)[0].strip()
+            if institution and institution in degree_part:
+                degree_part = degree_part.replace(institution, '').strip(' ,.-')
+            degree_part = _YEAR_RANGE_RE.sub('', degree_part)
+            degree_part = _YEAR_RE.sub('', degree_part)
+            degree_part = re.sub(r'\(\s*[-–—]?\s*\)', '', degree_part).strip(' ,.-')
+            if not degree_part:
+                degree_part = line
+
+            key = (degree_part.lower(), institution.lower(), grad_year)
+            if key not in seen_keys:
+                seen_keys.add(key)
+                records.append({
+                    'degree': degree_part,
+                    'institution': institution,
+                    'graduation_year': grad_year,
+                    'degree_evidence': line,
+                    'year_evidence': year_ev,
+                })
+        elif records and not last_was_excluded:
+            # Attach continuation institution or year to the most recent undergrad+ record if missing
+            last = records[-1]
+            if not last['institution']:
+                inst = _extract_edu_institution_from_text(line)
+                if inst:
+                    last['institution'] = inst
+            if last['graduation_year'] is None and not last['year_evidence']:
+                grad_year, year_ev = _extract_edu_year_from_line(line)
+                if grad_year is not None or year_ev:
+                    last['graduation_year'] = grad_year
+                    last['year_evidence'] = year_ev
+
+    return records
 
 
 def _is_genuine_experience_evidence(
@@ -3026,11 +3168,14 @@ def _skill_canonical_key(skill: str, known_acronyms: set[str] | None = None) -> 
     # 3. Handle React.js / ReactJS -> react without stripping .js from canonical names like Node.js or Express.js
     if re.search(r'^react(?:\.js|js)$', k):
         return 'react'
+    # Unify Transformer variants so cross-section merges do not emit duplicates
+    if k in {'transformer', 'transformers', 'transformer model', 'transformer models'}:
+        return 'transformer'
 
     # 4. Safe singularization of standard English plural forms (-ies, -es, -s)
     # Protected technical terms that naturally end in 's' and must never be stripped:
     _PROTECTED_S_TERMS = {
-        'css', 'redis', 'postgres', 'express', 'kubernetes', 'analytics', 'statistics',
+        'css', 'redis', 'postgres', 'express', 'kubernetes', 'k8s', 'analytics', 'statistics',
         'devops', 'spring', 'jenkins', 'pandas', 'faiss', 'sqlite', 'aws', 'ios',
         'c#', 'c++', 'r', 'c', 'js', 'ts', 'nextjs', 'nodejs', 'expressjs', 'vuejs',
     }
@@ -3078,13 +3223,18 @@ def _dedupe_skills(items: list[str]) -> list[str]:
             continue
         if key not in index_by_key:
             index_by_key[key] = len(result)
-            result.append(norm)
+            if key == 'transformer' and norm.lower() in {'transformer model', 'transformer models'}:
+                result.append('Transformer models')
+            else:
+                result.append(norm)
         else:
             idx = index_by_key[key]
             existing = result[idx]
             # Preference 1: prefer expanded form with acronym (e.g. 'Natural Language Processing (NLP)')
             if '(' in norm and ')' in norm and '(' not in existing:
                 result[idx] = norm
+            elif key == 'transformer' and norm.lower() in {'transformer model', 'transformer models'}:
+                result[idx] = 'Transformer models'
             elif len(norm) > len(existing) and norm.lower().startswith(existing.lower()):
                 result[idx] = norm
             elif len(norm) > len(existing) and existing.isupper():
@@ -3110,6 +3260,131 @@ def _dedupe_skills(items: list[str]) -> list[str]:
         result = filtered_result
 
     return result
+
+
+_PROGRAMMING_LANGUAGES_LOWER: set[str] = {
+    'python', 'java', 'c', 'c++', 'c#', 'javascript', 'typescript', 'go', 'golang',
+    'ruby', 'php', 'swift', 'kotlin', 'scala', 'r', 'rust', 'dart', 'perl',
+    'bash', 'shell', 'matlab', 'objective-c', 'groovy', 'lua', 'haskell',
+    'elixir', 'clojure', 'zig', 'mojo',
+}
+
+_FRAMEWORKS_AND_LIBRARIES_LOWER: set[str] = {
+    'react', 'react.js', 'reactjs', 'angular', 'vue', 'vue.js', 'vuejs',
+    'next.js', 'nextjs', 'nuxt.js', 'svelte', 'django', 'flask', 'fastapi',
+    'spring', 'spring boot', 'express', 'express.js', 'expressjs',
+    'node.js', 'nodejs', 'ruby on rails', 'rails', 'laravel', 'asp.net', '.net', 'dotnet',
+    'tensorflow', 'pytorch', 'keras', 'scikit-learn', 'sklearn', 'pandas', 'numpy', 'scipy',
+    'matplotlib', 'seaborn', 'opencv', 'xgboost', 'lightgbm', 'hugging face', 'langchain',
+    'nltk', 'spacy', 'tailwind css', 'tailwindcss', 'bootstrap', 'jquery', 'redux',
+    'prisma', 'mongoose', 'sqlalchemy', 'pytest', 'jest', 'selenium', 'playwright',
+    'flutter', 'react native', 'srcnn',
+}
+
+
+def _classify_skill_priority(skill: str) -> int:
+    """Return strict category priority: 1=Language, 2=Framework/Library, 3=Other Technical Skill."""
+    s = skill.strip().lower()
+    if s in _PROGRAMMING_LANGUAGES_LOWER:
+        return 1
+    if s in _FRAMEWORKS_AND_LIBRARIES_LOWER:
+        return 2
+    return 3
+
+
+def _count_skill_mentions(skill: str, text_blob: str) -> int:
+    """Count boundary-aware mentions of a skill in a text blob."""
+    if not skill or not text_blob:
+        return 0
+    clean = skill.strip()
+    m = re.match(r'^(.*?)\s*\((.*?)\)\s*$', clean)
+    if m:
+        p1, p2 = m.group(1).strip(), m.group(2).strip()
+        return max(_count_skill_mentions(p1, text_blob), _count_skill_mentions(p2, text_blob))
+    words = clean.split()
+    if not words:
+        return 0
+    pattern = (
+        r'(?<![A-Za-z0-9_+#.-])'
+        + r'\s+'.join(re.escape(w) for w in words)
+        + r'(?![A-Za-z0-9_+#]|\.(?=[A-Za-z0-9]))'
+    )
+    return len(re.findall(pattern, text_blob, re.IGNORECASE))
+
+
+def _select_top_five_skills(
+    skills: list[str],
+    sections: dict[str, list[str]] | None = None,
+    projects: list[dict] | None = None,
+    employment_records: list[dict] | None = None,
+) -> list[str]:
+    """Select up to 5 top skills using strict category priority and evidence-weighted scoring."""
+    deduped = _dedupe_skills([s for s in skills if isinstance(s, str) and s.strip()])
+    if not deduped:
+        return []
+
+    sections = sections or {}
+    # Build deduplicated per-section text pools without double-counting structured records
+    # against the same raw section lines.
+    raw_exp_lines = list(sections.get('experience', []) or []) + list(sections.get('internships', []) or [])
+    if not raw_exp_lines and employment_records:
+        raw_exp_lines = [
+            resp
+            for rec in employment_records
+            for resp in (rec.get('responsibility_evidence') or [])
+            if isinstance(resp, str)
+        ]
+    exp_lines = _dedupe_preserve_order(raw_exp_lines)
+
+    raw_proj_lines = list(sections.get('projects', []) or [])
+    if not raw_proj_lines and projects:
+        raw_proj_lines = [
+            line
+            for p in projects
+            for line in (
+                [p.get('description', '')]
+                + list(p.get('technologies') or [])
+                + list(p.get('models_or_algorithms') or [])
+                + list(p.get('features_or_contributions') or [])
+            )
+            if isinstance(line, str) and line.strip()
+        ]
+    proj_lines = _dedupe_preserve_order(raw_proj_lines)
+    skills_lines = _dedupe_preserve_order(list(sections.get('skills', []) or []))
+    summary_lines = _dedupe_preserve_order(list(sections.get('summary', []) or []))
+
+    section_pools: list[tuple[str, int, str]] = [
+        ('experience', 5, '\n'.join(exp_lines)),
+        ('projects', 4, '\n'.join(proj_lines)),
+        ('skills', 3, '\n'.join(skills_lines)),
+        ('summary', 2, '\n'.join(summary_lines)),
+    ]
+
+    ranked: list[tuple[int, int, str, str]] = []
+    for skill in deduped:
+        priority = _classify_skill_priority(skill)
+        score = 0
+        matched_sections = 0
+        total_mentions = 0
+
+        for _sec_name, weight, pool_text in section_pools:
+            if not pool_text:
+                continue
+            mentions = _count_skill_mentions(skill, pool_text)
+            if mentions > 0:
+                score += weight
+                matched_sections += 1
+                total_mentions += mentions
+
+        if matched_sections >= 2:
+            score += 2
+        if total_mentions > 1:
+            score += min(total_mentions - 1, 3)
+
+        ranked.append((priority, -score, skill.lower(), skill))
+
+    ranked.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [item[3] for item in ranked[:5]]
 
 
 def _is_grounded_in_text(item: str, text: str) -> bool:
@@ -3177,6 +3452,7 @@ def _is_pure_non_skill_phrase(phrase: str) -> bool:
 # Legitimate professional competencies and domain skills that must be preserved
 _VALID_COMPETENCY_PHRASE_RE = re.compile(
     r'^(?:'
+    r'distributed\s+systems|'
     r'software\s+development|'
     r'technical\s+documentation|'
     r'(?:project|time|risk|incident|change|product|configuration|release)\s+management|'
@@ -3209,6 +3485,12 @@ def _is_generic_skill_phrase(skill: str) -> bool:
     )
 
 
+_TRAILING_INCOMPLETE_MODIFIER_RE = re.compile(
+    r'^(?:super|ultra|hyper|mega|mini|semi|multi|auto|sub|inter|intra)$',
+    re.IGNORECASE,
+)
+
+
 def _is_valid_technical_skill(
     skill: str,
     resume_text: str = "",
@@ -3217,6 +3499,8 @@ def _is_valid_technical_skill(
     """Validate whether an extracted skill represents a genuine technical or professional capability."""
     cleaned = skill.strip()
     if not cleaned or len(cleaned) < 1 or len(cleaned) > 80:
+        return False
+    if cleaned.lower() == "new york" or _LOCATION_LINE_RE.match(cleaned):
         return False
     # Reject academic marks, percentages, grades, CGPA, rank
     if _ACADEMIC_SCORE_OR_GRADE_RE.search(cleaned):
@@ -3265,6 +3549,9 @@ def _is_valid_technical_skill(
     words = cleaned.split()
     if len(words) > 6:
         return False
+    # Reject incomplete multi-word phrases ending in a bare prefix/modifier (e.g. "Image Super")
+    if len(words) >= 2 and cleaned.lower() not in _TECH_SKILLS_LOWER and _TRAILING_INCOMPLETE_MODIFIER_RE.match(words[-1]):
+        return False
     # Reject action phrases starting with known responsibility starters
     first_word = words[0].lower()
     if _RESPONSIBILITY_ACTION_START_RE.match(first_word):
@@ -3277,7 +3564,9 @@ def _is_valid_technical_skill(
     exp_source_lines = (sections.get('experience', []) + sections.get('internships', [])) if sections else []
     if not exp_source_lines and resume_text:
         exp_source_lines = [ln for ln in resume_text.splitlines() if ln.strip().startswith(('•', '◦', '▪', '*', '-', '⁃'))]
-    if len(words) > 1 and exp_source_lines:
+    skills_text = " ".join(sections.get('skills', [])) if sections else ""
+    listed_as_skill = bool(skills_text and _is_grounded_in_text(cleaned, skills_text))
+    if len(words) > 1 and exp_source_lines and not listed_as_skill:
         for line in exp_source_lines:
             line_clean = line.strip()
             # Bullet/line opener without a colon (a colon indicates a category header like 'Embedded Linux: ...')
@@ -3286,14 +3575,25 @@ def _is_valid_technical_skill(
                 remainder = line_clean[m.end():].strip()
                 if remainder and not remainder.startswith(('(', '/', '|', ',')):
                     return False
-    # Reject education phrases present in Education section
+    # Reject education phrases present ONLY in Education section (not corroborated in Skills/Projects/Experience/Summary)
     if sections:
         edu_lines = sections.get('education', [])
         if edu_lines:
             edu_text = " ".join(edu_lines).lower()
             clean_lower = cleaned.lower()
             if len(clean_lower.split()) >= 2 and clean_lower in edu_text:
-                return False
+                non_edu_text = " ".join(
+                    line
+                    for sec in ('skills', 'projects', 'experience', 'internships', 'summary')
+                    for line in sections.get(sec, [])
+                )
+                in_coursework_line = any(
+                    clean_lower in ln.lower()
+                    and re.search(r'\b(?:coursework|courses|subjects|electives)\b', ln, re.IGNORECASE)
+                    for ln in edu_lines
+                )
+                if not in_coursework_line and not (non_edu_text and _is_grounded_in_text(cleaned, non_edu_text)):
+                    return False
     # Require grounding in resume text if text is provided
     if resume_text and not _is_grounded_in_text(cleaned, resume_text):
         return False
@@ -3353,8 +3653,24 @@ def _join_skill_lines(skill_lines: list[str]) -> list[str]:
         if not cleaned:
             continue
         has_prefix = bool(_SKILL_CATEGORY_PREFIX_RE.match(cleaned))
-        if logical_lines and not has_bullet and not has_prefix:
+        is_boundary = (
+            cleaned.lower() in _ALL_SECTION_HEADERS_LOWER
+            or bool(_RESPONSIBILITY_ACTION_START_RE.match(cleaned))
+            or bool(_DUTY_ACTION_CLAUSE_RE.match(cleaned))
+            or (len(cleaned.split()) >= 5 and cleaned.endswith("."))
+        )
+        if logical_lines and not has_bullet and not has_prefix and not is_boundary:
             prev = logical_lines[-1]
+            prev_tail = re.split(r'[,|;]', prev)[-1].strip()
+            likely_wrapped_phrase = (
+                prev_tail.lower() not in _TECH_SKILLS_LOWER
+                and (
+                    bool(re.search(r'[,|;]', prev))
+                    or bool(re.search(r'[,|;]', cleaned))
+                )
+                and not _is_education_term(prev_tail)
+                and not _is_education_term(cleaned)
+            )
             if re.search(r'[A-Za-z]-$', prev) and re.match(r'^[A-Za-z]', cleaned):
                 logical_lines[-1] = prev[:-1] + cleaned
             elif (
@@ -3362,13 +3678,8 @@ def _join_skill_lines(skill_lines: list[str]) -> list[str]:
                 or prev.count('(') > prev.count(')')
             ):
                 logical_lines[-1] = prev + ' ' + cleaned
-            elif (
-                re.search(r'[,|;]', prev)
-                and re.search(r'[,|;]', cleaned)
-                and not _is_education_term(prev)
-                and not _is_education_term(cleaned)
-            ):
-                logical_lines[-1] = prev + ', ' + cleaned
+            elif likely_wrapped_phrase:
+                logical_lines[-1] = prev + ' ' + cleaned
             else:
                 logical_lines.append(cleaned)
         else:
@@ -3927,24 +4238,159 @@ def extract_projects(sections: dict[str, list[str]]) -> list[dict]:
     return projects
 
 
+_CONTACT_EMAIL_RE = re.compile(r'(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+(?![\w-])')
+_CONTACT_PHONE_RE = re.compile(
+    r'(?<![\w])(?:'
+    r'(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}'
+    r'|(?:\+?91[\s.-]?|0)?[6-9]\d{4}[\s.-]?\d{5}'
+    r'|\+\d{1,3}[\s.-]\(?\d{1,4}\)?(?:[\s.-]\d{2,5}){2,4}'
+    r')(?![\w])'
+)
+_CONTACT_LINKEDIN_URL_RE = re.compile(
+    r'\b(?:https?://)?(?:www\.)?linkedin\.com/in/[A-Za-z0-9_.-]+/?',
+    re.IGNORECASE,
+)
+_CONTACT_GITHUB_URL_RE = re.compile(
+    r'\b(?:https?://)?(?:www\.)?github\.com/([A-Za-z0-9_.-]+)/?(?=$|[\s|),;!?]|[?#])',
+    re.IGNORECASE,
+)
+_CONTACT_LINKEDIN_LABEL_RE = re.compile(
+    r'\bLinkedIn\s*:\s*(@?(?!https?://|www\.|linkedin\.com)[A-Za-z0-9_.-]+)',
+    re.IGNORECASE,
+)
+_CONTACT_GITHUB_LABEL_RE = re.compile(
+    r'\bGitHub\s*:\s*(@?(?!https?://|www\.|github\.com)[A-Za-z0-9_.-]+)',
+    re.IGNORECASE,
+)
+_CONTACT_NAME_LABEL_RE = re.compile(
+    r"\b(?:Name|Candidate)\s*:\s*([^\W\d_][^\W\d_’'-]*(?:\s+[^\W\d_][^\W\d_’'-]*){1,3})"
+)
+_CONTACT_PERSON_NAME_RE = re.compile(
+    r"^[^\W\d_][^\W\d_’'-]*(?:\s+[^\W\d_][^\W\d_’'-]*){1,3}$"
+)
+_CONTACT_NON_NAME_WORDS = {
+    'resume', 'curriculum vitae', 'cv', 'summary', 'profile', 'objective',
+    'education', 'skills', 'experience', 'projects', 'certifications', 'contact',
+    'contact details', 'contact information', 'personal details',
+}
+_CONTACT_LOCATION_LABEL_RE = re.compile(
+    r'^(?:(?:Current|Permanent|Residential|Home|Mailing)\s+)?(?:Location|Address|City)\s*:\s*(.+)$',
+    re.IGNORECASE,
+)
+
+
+def _is_likely_candidate_name(value: str) -> bool:
+    return bool(
+        _CONTACT_PERSON_NAME_RE.fullmatch(value)
+        and all(word[0].isupper() for word in value.split())
+    )
+
+
+def _extract_candidate_contact_details(text: str) -> dict[str, str]:
+    """Extract candidate contact details locally from unmasked resume text."""
+    details = {
+        'name': '',
+        'email': '',
+        'phone': '',
+        'location': '',
+        'linkedin': '',
+        'github': '',
+    }
+    if not text:
+        return details
+
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    for line_index, line in enumerate(lines[:8]):
+        cleaned = _HEADING_PREFIX_RE.sub('', line).strip()
+        if cleaned.lower() in _ALL_SECTION_HEADERS_LOWER:
+            break
+        if not details['name']:
+            lbl = _CONTACT_NAME_LABEL_RE.search(line)
+            if lbl:
+                details['name'] = lbl.group(1).strip()
+            else:
+                first_seg = line.split('|')[0].strip()
+                if (
+                    line_index == 0
+                    and first_seg.lower() not in _CONTACT_NON_NAME_WORDS
+                    and _is_likely_candidate_name(first_seg)
+                    and not _BROAD_ROLE_KEYWORD_RE.search(first_seg)
+                ):
+                    details['name'] = first_seg
+        if not details['location']:
+            loc_lbl = _CONTACT_LOCATION_LABEL_RE.match(line)
+            if loc_lbl:
+                details['location'] = loc_lbl.group(1).strip()
+            elif '|' in line:
+                for seg in line.split('|'):
+                    s = seg.strip()
+                    if _LOCATION_LINE_RE.match(s) and not _CONTACT_EMAIL_RE.search(s) and not _CONTACT_PHONE_RE.search(s):
+                        details['location'] = s
+                        break
+            elif _LOCATION_LINE_RE.match(line) and not _CONTACT_EMAIL_RE.search(line) and not _CONTACT_PHONE_RE.search(line):
+                details['location'] = line
+
+    email_m = _CONTACT_EMAIL_RE.search(text)
+    if email_m:
+        details['email'] = email_m.group(0).strip()
+
+    phone_m = _CONTACT_PHONE_RE.search(text)
+    if phone_m:
+        details['phone'] = phone_m.group(0).strip()
+
+    li_m = _CONTACT_LINKEDIN_URL_RE.search(text)
+    if li_m:
+        details['linkedin'] = li_m.group(0).strip().rstrip('/')
+    else:
+        li_lbl = _CONTACT_LINKEDIN_LABEL_RE.search('\n'.join(lines[:8]))
+        if li_lbl:
+            details['linkedin'] = li_lbl.group(1).strip().rstrip('/')
+
+    gh_m = _CONTACT_GITHUB_URL_RE.search(text)
+    if gh_m:
+        details['github'] = f"https://github.com/{gh_m.group(1)}"
+    else:
+        gh_lbl = _CONTACT_GITHUB_LABEL_RE.search('\n'.join(lines[:8]))
+        if gh_lbl:
+            details['github'] = gh_lbl.group(1).strip().rstrip('/')
+
+    return details
+
+
 def analyze_resume(text: str) -> dict:
     """Validate resume content/emojis and return structured classification and skills."""
     validate_no_emojis(text)
     sections = validate_resume_content(text)
+    contact = _extract_candidate_contact_details(text)
     candidate_category, graduation_year, experience_evidence = classify_candidate(sections, text=text)
     direct_skills = extract_direct_skills(sections)
     project_skills = extract_project_skills(sections)
     all_skills = _dedupe_skills(direct_skills + project_skills)
     projects = extract_projects(sections)
     employment_records = _extract_employment_records_locally(sections, text=text)
+    education_records = _extract_education_records_locally(sections)
+    top_skills = _select_top_five_skills(
+        all_skills,
+        sections=sections,
+        projects=projects,
+        employment_records=employment_records,
+    )
     return {
         'validation_status': 'valid',
+        'name': contact['name'],
+        'email': contact['email'],
+        'phone': contact['phone'],
+        'location': contact['location'],
+        'linkedin': contact['linkedin'],
+        'github': contact['github'],
         'candidate_category': candidate_category,
         'graduation_year': graduation_year,
         'experience_evidence': experience_evidence,
         'direct_skills': direct_skills,
         'project_skills': project_skills,
         'all_skills': all_skills,
+        'top_skills': top_skills,
         'projects': projects,
         'employment_records': employment_records,
+        'education_records': education_records,
     }

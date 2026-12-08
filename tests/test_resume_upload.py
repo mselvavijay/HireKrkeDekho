@@ -70,6 +70,15 @@ def make_file(content: bytes, filename: str, content_type: str = "application/oc
     return (filename, io.BytesIO(content), content_type)
 
 
+def assert_upload_response_omits_internal_fields(data):
+    assert {
+        "filename",
+        "file_type",
+        "extracted_text",
+        "character_count",
+    }.isdisjoint(data)
+
+
 _GROQ_DIAGNOSTIC_VALUES = {
     "stage": {
         "primary_extraction",
@@ -515,8 +524,7 @@ def test_valid_txt_resume():
     data = response.json()
     assert data["success"] is True
     assert data["validation_status"] == "valid"
-    assert data["file_type"] == "txt"
-    assert data["character_count"] == len(data["extracted_text"])
+    assert_upload_response_omits_internal_fields(data)
     assert data["direct_skills"] == ["Java", "Python", "SQL"]
     assert data["project_skills"] == ["React", "FastAPI", "MongoDB"]
 
@@ -528,7 +536,7 @@ def test_valid_pdf_resume():
     data = response.json()
     assert data["success"] is True
     assert data["validation_status"] == "valid"
-    assert data["file_type"] == "pdf"
+    assert_upload_response_omits_internal_fields(data)
     assert data["direct_skills"] == ["Java", "Python", "SQL"]
     assert data["project_skills"] == ["React", "FastAPI", "MongoDB"]
 
@@ -543,7 +551,7 @@ def test_valid_docx_resume():
     data = response.json()
     assert data["success"] is True
     assert data["validation_status"] == "valid"
-    assert data["file_type"] == "docx"
+    assert_upload_response_omits_internal_fields(data)
 
 
 def test_pdf_with_one_profile_photo_accepted():
@@ -1443,6 +1451,13 @@ def test_consultation_page_has_structured_resume_analysis_markup_and_js():
     assert "resetResumeResults" in js
     assert "Analyzing..." in js
     assert "Upload failed:" in js
+    for private_response_field in (
+        "data.filename",
+        "data.file_type",
+        "data.extracted_text",
+        "data.character_count",
+    ):
+        assert private_response_field not in js
 
 
 # --- Structured project extraction tests ---
@@ -7119,12 +7134,39 @@ def _pii_resume_text() -> str:
 
 def _capture_groq_payloads(monkeypatch, payloads, response_factory=None):
     async def fake_post(self, url, headers=None, **kwargs):
-        payloads.append(kwargs.get("json"))
+        request = self.build_request("POST", url, headers=headers, json=kwargs.get("json"))
+        payloads.append(request.content)
         if response_factory is not None:
             return response_factory(len(payloads))
         return _mock_groq_response(url, {"candidate_category": "Fresher", "direct_skills": []}, kwargs)
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+
+
+def _assert_groq_request_bodies_are_pii_free(request_bodies):
+    private_values = (
+        "Jane Roe",
+        "jane.roe@example.com",
+        "+91 98765 43210",
+        "123 Main Street, Springfield, CA 94105",
+        "123 Main Street",
+        "Springfield",
+        "94105",
+        "https://www.linkedin.com/in/jane-roe",
+        "@jane.roe",
+        "jane-roe",
+        "https://github.com/jane-roe",
+        "@janeroe",
+        "janeroe",
+        "https://github.com/acme/private-project",
+        "private-project",
+    )
+    assert request_bodies
+    for request_body in request_bodies:
+        serialized_body = request_body.decode("utf-8")
+        json.loads(serialized_body)
+        for private_value in private_values:
+            assert private_value not in serialized_body
 
 
 def test_mask_pii_masks_email_phone_url_and_repeats():
@@ -7185,11 +7227,8 @@ def test_groq_single_request_payload_has_no_synthetic_pii(monkeypatch):
 
     assert response.status_code == 200
     assert len(payloads) == 1
-    blob = json.dumps(payloads[0])
-    assert _PIPII_EMAIL not in blob
-    assert "555-0199" not in blob
-    assert _PIPII_URL not in blob
-    assert "Jane Roe" not in blob
+    _assert_groq_request_bodies_are_pii_free(payloads)
+    blob = payloads[0].decode("utf-8")
     assert "PII_EMAIL_1" in blob
 
 
@@ -7198,18 +7237,21 @@ def test_groq_candidate_blocks_have_no_synthetic_pii(monkeypatch):
     payloads = []
     _capture_groq_payloads(monkeypatch, payloads)
 
+    text = _privacy_resume_text().replace(
+        "PROJECTS\n",
+        "EXPERIENCE\nBackend Engineer | Acme Systems | 2022 - Present\nBuilt APIs.\n\nPROJECTS\n",
+    )
     response = client.post(
         "/interview/upload-resume",
-        files={"file": make_file(_pii_resume_text().encode("utf-8"), "pii_blocks.txt", "text/plain")},
+        files={"file": make_file(text.encode("utf-8"), "pii_blocks.txt", "text/plain")},
     )
 
     assert response.status_code == 200
-    blob = json.dumps(payloads[0])
+    assert len(payloads) == 1
+    _assert_groq_request_bodies_are_pii_free(payloads)
+    blob = payloads[0].decode("utf-8")
     assert "Candidate Employment Blocks" in blob
     assert "Acme Systems" in blob
-    assert _PIPII_EMAIL not in blob
-    assert "555-0199" not in blob
-    assert "Jane Roe" not in blob
 
 
 def test_groq_chunked_requests_have_no_synthetic_pii(monkeypatch):
@@ -7218,19 +7260,9 @@ def test_groq_chunked_requests_have_no_synthetic_pii(monkeypatch):
     _capture_groq_payloads(monkeypatch, payloads)
 
     long_skills = ", ".join(f"Tech{i}" for i in range(3000))
-    text = (
-        "Jane Roe\n"
-        f"{_PIPII_EMAIL} | {_PIPII_PHONE}\n"
-        f"Portfolio: {_PIPII_URL}\n\n"
-        "SUMMARY\n"
-        "Built services.\n\n"
-        "SKILLS\n"
-        f"{long_skills}\n\n"
-        "EDUCATION\n"
-        "B.Tech in Computer Science, State University, 2024\n\n"
-        "EXPERIENCE\n"
-        "Backend Engineer | Acme Systems | 2022 - Present\n"
-        "Built REST APIs with FastAPI and Docker.\n"
+    text = _privacy_resume_text().replace(
+        "Python, FastAPI, Git, GitHub Copilot, LinkedIn API, networking",
+        long_skills,
     )
     assert len(text) > 24000
 
@@ -7241,12 +7273,7 @@ def test_groq_chunked_requests_have_no_synthetic_pii(monkeypatch):
 
     assert response.status_code == 200
     assert len(payloads) == 2
-    for payload in payloads:
-        blob = json.dumps(payload)
-        assert _PIPII_EMAIL not in blob
-        assert "555-0199" not in blob
-        assert _PIPII_URL not in blob
-        assert "Jane Roe" not in blob
+    _assert_groq_request_bodies_are_pii_free(payloads)
 
 
 def test_groq_retry_reuses_masked_payload(monkeypatch):
@@ -7268,13 +7295,14 @@ def test_groq_retry_reuses_masked_payload(monkeypatch):
 
     response = client.post(
         "/interview/upload-resume",
-        files={"file": make_file(_pii_resume_text().encode("utf-8"), "pii_retry.txt", "text/plain")},
+        files={"file": make_file(_privacy_resume_text().encode("utf-8"), "pii_retry.txt", "text/plain")},
     )
 
     assert response.status_code == 200
     assert len(payloads) == 2
     assert payloads[0] == payloads[1]
-    assert _PIPII_EMAIL not in json.dumps(payloads[0])
+    _assert_groq_request_bodies_are_pii_free(payloads)
+    serialized_payload = payloads[0].decode("utf-8")
 
 
 def test_groq_evidence_verification_uses_masked_text(monkeypatch):
@@ -7317,13 +7345,11 @@ def test_groq_payload_never_contains_original_text(monkeypatch):
     )
 
     assert response.status_code == 200
-    blob = json.dumps(payloads[0])
+    blob = payloads[0].decode("utf-8")
     assert "Jane Roe" not in blob
     assert _PIPII_EMAIL not in blob
 
-    from services.resume_extractor import normalize_text
-
-    assert response.json()["extracted_text"] == normalize_text(original)
+    assert_upload_response_omits_internal_fields(response.json())
 
 
 def test_mask_pii_preserves_line_breaks_and_technical_values():
@@ -7343,6 +7369,233 @@ def test_mask_pii_preserves_line_breaks_and_technical_values():
     for term in ["Python 3.12", "Node.js 20.11.1", "C++17", ".NET 8", "2021 - 2024", "35%", "12 services", "Acme"]:
         assert term in masked
     assert "Jane Roe" not in masked
+
+
+def _privacy_resume_text():
+    return (
+        "Jane Roe\n"
+        "jane.roe@example.com | +91 98765 43210\n"
+        "Residential Address: 123 Main Street, Springfield, CA 94105\n"
+        "LinkedIn: https://www.linkedin.com/in/jane-roe | @jane.roe\n"
+        "GitHub: https://github.com/jane-roe | @janeroe\n\n"
+        "SUMMARY\n"
+        "Backend engineer interested in networking and distributed systems.\n\n"
+        "SKILLS\n"
+        "Python, FastAPI, Git, GitHub Copilot, LinkedIn API, networking\n\n"
+        "EDUCATION\n"
+        "B.Tech in Computer Science, State University, 2024\n\n"
+        "PROJECTS\n"
+        "Internship Tracker\n"
+        "Built a recruiting workflow with Git and FastAPI.\n"
+        "Technologies: GitHub Copilot, LinkedIn API, networking\n"
+        "Repository: https://github.com/acme/private-project\n"
+    )
+
+
+def test_mask_pii_redacts_contact_address_and_project_repository_preserving_content():
+    from services.groq_resume_extractor import mask_pii
+
+    text = _privacy_resume_text()
+    masked, values = mask_pii(text)
+
+    for private_value in (
+        "Jane Roe",
+        "jane.roe@example.com",
+        "+91 98765 43210",
+        "123 Main Street, Springfield, CA 94105",
+        "https://www.linkedin.com/in/jane-roe",
+        "@jane.roe",
+        "https://github.com/jane-roe",
+        "@janeroe",
+        "https://github.com/acme/private-project",
+    ):
+        assert private_value not in masked
+        assert private_value in values
+
+    assert "Internship Tracker" in masked
+    assert "Built a recruiting workflow with Git and FastAPI." in masked
+    assert "Git, GitHub Copilot, LinkedIn API, networking" in masked
+    assert "2024" in masked
+    assert "PII_ADDRESS_" in masked
+    assert "private-project" not in masked
+
+
+def test_candidate_github_repo_is_not_reported_as_profile():
+    from services.resume_extractor import _extract_candidate_contact_details
+
+    details = _extract_candidate_contact_details(
+        "Taylor Example\n"
+        "PROJECTS\n"
+        "Internship Tracker\n"
+        "GitHub: https://github.com/acme/private-project\n"
+    )
+
+    assert details["github"] == ""
+
+
+def test_local_social_usernames_are_available_but_redacted_before_llm():
+    from services.groq_resume_extractor import mask_pii
+    from services.resume_extractor import _extract_candidate_contact_details
+
+    text = (
+        "Taylor Example\n"
+        "LinkedIn: @taylor.example\n"
+        "GitHub: @taylor-dev\n"
+        "LinkedIn: taylor.alt\n"
+        "GitHub: taylor-alt\n"
+    )
+    details = _extract_candidate_contact_details(text)
+    masked, values = mask_pii(text)
+
+    assert details["linkedin"] == "@taylor.example"
+    assert details["github"] == "@taylor-dev"
+    assert "@taylor.example" not in masked
+    assert "@taylor-dev" not in masked
+    assert "@taylor.example" in values
+    assert "@taylor-dev" in values
+    assert "taylor.alt" not in masked
+    assert "taylor-alt" not in masked
+    assert "taylor.alt" in values
+    assert "taylor-alt" in values
+
+
+def test_unicode_candidate_name_is_extracted_and_redacted_locally():
+    from services.groq_resume_extractor import mask_pii
+    from services.resume_extractor import _extract_candidate_contact_details
+
+    text = "José Álvarez\njose.alvarez@example.com\n"
+    details = _extract_candidate_contact_details(text)
+    masked, _ = mask_pii(text)
+
+    assert details["name"] == "José Álvarez"
+    assert "José Álvarez" not in masked
+
+
+def test_unlabeled_candidate_location_is_redacted_locally():
+    from services.groq_resume_extractor import mask_pii
+    from services.resume_extractor import _extract_candidate_contact_details
+
+    text = "Taylor Example\nNew York, NY\nSKILLS\nPython\n"
+    details = _extract_candidate_contact_details(text)
+    masked, _ = mask_pii(text)
+
+    assert details["location"] == "New York, NY"
+    assert "New York, NY" not in masked
+    assert "Python" in masked
+
+
+def test_groq_request_is_serialized_redacted_and_response_keeps_local_profile(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test-secret-groq-key")
+    payloads = []
+    _capture_groq_payloads(monkeypatch, payloads)
+
+    original = _privacy_resume_text().replace(
+        "Python, FastAPI, Git, GitHub Copilot",
+        "Python, JavaScript, FastAPI, Git, GitHub Copilot",
+    )
+    response = client.post(
+        "/interview/upload-resume",
+        files={"file": make_file(original.encode("utf-8"), "private_profile.txt", "text/plain")},
+    )
+
+    assert response.status_code == 200
+    assert len(payloads) == 1
+    serialized_payload = payloads[0].decode("utf-8")
+    _assert_groq_request_bodies_are_pii_free(payloads)
+
+    for retained_value in (
+        "Internship Tracker",
+        "Built a recruiting workflow with Git and FastAPI.",
+        "Technologies: GitHub Copilot, LinkedIn API, networking",
+        "Python",
+        "JavaScript",
+        "FastAPI",
+        "Git",
+        "GitHub Copilot",
+        "LinkedIn API",
+        "networking",
+        "2024",
+    ):
+        assert retained_value in serialized_payload
+
+    data = response.json()
+    assert_upload_response_omits_internal_fields(data)
+    assert data["name"] == "Jane Roe"
+    assert data["email"] == "jane.roe@example.com"
+    assert data["phone"] == "+91 98765 43210"
+    assert data["location"] == "123 Main Street, Springfield, CA 94105"
+    assert data["linkedin"] == "https://www.linkedin.com/in/jane-roe"
+    assert data["github"] == "https://github.com/jane-roe"
+    assert set(("direct_skills", "project_skills", "all_skills", "top_skills")).issubset(data)
+
+
+def test_local_fallback_keeps_candidate_profile_without_external_request(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+
+    async def forbidden_post(self, url, headers=None, **kwargs):
+        raise AssertionError("external LLM must not be called without an API key")
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", forbidden_post)
+
+    response = client.post(
+        "/interview/upload-resume",
+        files={
+            "file": make_file(
+                _privacy_resume_text().encode("utf-8"),
+                "private_profile_fallback.txt",
+                "text/plain",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["extraction_source"] == "fallback"
+    assert data["name"] == "Jane Roe"
+    assert data["email"] == "jane.roe@example.com"
+    assert data["phone"] == "+91 98765 43210"
+    assert data["location"] == "123 Main Street, Springfield, CA 94105"
+    assert data["linkedin"] == "https://www.linkedin.com/in/jane-roe"
+    assert data["github"] == "https://github.com/jane-roe"
+
+
+def test_groq_failure_fallback_keeps_profile_and_only_sends_redacted_payload(monkeypatch):
+    from services.groq_resume_extractor import GROQ_CHAT_URL
+
+    monkeypatch.setenv("GROQ_API_KEY", "test-secret-groq-key")
+    payloads = []
+
+    def factory(_n):
+        return httpx.Response(
+            503,
+            json={"error": {"message": "unavailable"}},
+            request=httpx.Request("POST", GROQ_CHAT_URL),
+        )
+
+    _capture_groq_payloads(monkeypatch, payloads, factory)
+    response = client.post(
+        "/interview/upload-resume",
+        files={
+            "file": make_file(
+                _privacy_resume_text().encode("utf-8"),
+                "private_profile_error_fallback.txt",
+                "text/plain",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+    assert len(payloads) == 1
+    _assert_groq_request_bodies_are_pii_free(payloads)
+    payload = payloads[0].decode("utf-8")
+    data = response.json()
+    assert data["extraction_source"] == "fallback"
+    assert data["name"] == "Jane Roe"
+    assert data["email"] == "jane.roe@example.com"
+    assert data["phone"] == "+91 98765 43210"
+    assert data["location"] == "123 Main Street, Springfield, CA 94105"
+    assert data["linkedin"] == "https://www.linkedin.com/in/jane-roe"
+    assert data["github"] == "https://github.com/jane-roe"
 
 
 def test_request_boundary_blocks_unmasked_payload(monkeypatch):
@@ -8370,7 +8623,7 @@ def test_e31_filename_edge_cases(monkeypatch):
         files={"file": make_file(b"Summary\n", "RESUME.TXT", "text/plain")},
     )
     assert upper.status_code == 200
-    assert upper.json()["file_type"] == "txt"
+    assert_upload_response_omits_internal_fields(upper.json())
 
     for name in ("legacy.doc", "legacy.docm"):
         response = client.post(
@@ -8385,7 +8638,7 @@ def test_e31_filename_edge_cases(monkeypatch):
         files={"file": make_file(b"Summary\n", "a.b.txt", "text/plain")},
     )
     assert double.status_code == 200
-    assert double.json()["file_type"] == "txt"
+    assert_upload_response_omits_internal_fields(double.json())
 
 
 def test_e31_no_api_key_uses_fallback(monkeypatch):
@@ -8428,14 +8681,11 @@ def test_e31_response_contract_and_defaults(monkeypatch):
 
     assert response.status_code == 200
     data = response.json()
+    assert_upload_response_omits_internal_fields(data)
     assert set(data) == {
         "success",
         "validation_status",
         "extraction_source",
-        "filename",
-        "file_type",
-        "extracted_text",
-        "character_count",
         "candidate_category",
         "graduation_year",
         "experience_evidence",
@@ -8509,10 +8759,10 @@ def test_e31_pii_masked_in_payload_not_in_response_text(monkeypatch):
 
     assert response.status_code == 200
     data = response.json()
-    assert _PIPII_EMAIL in data["extracted_text"]
+    assert_upload_response_omits_internal_fields(data)
     assert len(payloads) == 1
-    blob = json.dumps(payloads[0])
-    assert _PIPII_EMAIL not in blob
+    _assert_groq_request_bodies_are_pii_free(payloads)
+    blob = payloads[0].decode("utf-8")
     assert "PII_EMAIL_1" in blob
 
 
@@ -8903,3 +9153,1189 @@ def test_pdf_space_width_extraction_only_removes_false_spaces(path):
     for expected in ("Frameworks", "Tools", "SUMMARY", "EDUCATION", "Web", "TALQS"):
         if any(expected in line for line in default_lines):
             assert any(expected in line for line in selected_lines)
+
+
+# --- Phase 3 regression tests: API fields, multi-degree graduation year, skill grounding ---
+
+def test_api_returns_education_records_and_certifications_when_available(monkeypatch):
+    """POST /interview/upload-resume includes education_records and certifications from Groq."""
+    monkeypatch.setenv("GROQ_API_KEY", "test-secret-groq-key")
+
+    groq_payload = {
+        "candidate_category": "Graduated but not Experienced",
+        "graduation_year": 2023,
+        "experience_evidence": [],
+        "education_records": [
+            {
+                "degree": "B.Tech in Computer Science",
+                "institution": "National Institute of Technology",
+                "graduation_year": 2023,
+                "degree_evidence": "B.Tech in Computer Science, National Institute of Technology",
+                "year_evidence": "2019 - 2023",
+            }
+        ],
+        "certifications": [
+            {
+                "certification_name": "AWS Certified Developer",
+                "issuer": "Amazon Web Services",
+                "year": 2024,
+                "evidence": "AWS Certified Developer (2024)",
+            }
+        ],
+        "direct_skills": [{"skill_name": "Python", "evidence": "Python", "source_section": "skills"}],
+        "projects": [],
+    }
+
+    async def fake_post(self, url, headers=None, **kwargs):
+        return _mock_groq_response(url, groq_payload, kwargs)
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+
+    txt = (
+        "Education\n"
+        "B.Tech in Computer Science, National Institute of Technology (2019 - 2023)\n\n"
+        "Certifications\n"
+        "AWS Certified Developer (2024)\n\n"
+        "Skills\n"
+        "Python\n"
+    ).encode("utf-8")
+
+    response = client.post("/interview/upload-resume", files={"file": make_file(txt, "edu_cert.txt", "text/plain")})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is True
+    assert data["extraction_source"] == "groq"
+    assert len(data["education_records"]) == 1
+    assert data["education_records"][0]["degree"] == "B.Tech in Computer Science"
+    assert data["education_records"][0]["graduation_year"] == 2023
+    assert len(data["certifications"]) == 1
+    assert data["certifications"][0]["certification_name"] == "AWS Certified Developer"
+    assert data["certifications"][0]["year"] == 2024
+    assert_upload_response_omits_internal_fields(data)
+    # Existing fields remain intact
+    for key in (
+        "validation_status",
+        "candidate_category", "graduation_year", "experience_evidence",
+        "direct_skills", "project_skills", "all_skills", "projects", "employment_records",
+    ):
+        assert key in data
+
+
+def test_api_returns_empty_education_and_certifications_on_fallback():
+    """Fallback extraction returns empty arrays for education_records and certifications."""
+    txt = (
+        "Education\n"
+        "B.Tech in Computer Science (2023)\n\n"
+        "Skills\n"
+        "Python, SQL\n"
+    ).encode("utf-8")
+    response = client.post("/interview/upload-resume", files={"file": make_file(txt, "fallback_edu.txt", "text/plain")})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["extraction_source"] == "fallback"
+    assert len(data["education_records"]) == 1
+    assert data["education_records"][0]["graduation_year"] == 2023
+    assert data["certifications"] == []
+    assert data["graduation_year"] == 2023
+
+
+def test_multi_degree_bachelor_only_and_master_only():
+    """Single bachelor's or single master's degree preserves its record and graduation_year."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    bachelor_only = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(
+                degree="B.Tech",
+                institution="State University",
+                graduation_year=2022,
+                degree_evidence="B.Tech, State University",
+                year_evidence="2018 - 2022",
+            )
+        ],
+    )
+    res_b = _build_analysis_from_groq(bachelor_only, text="Education\nB.Tech, State University (2018 - 2022)\nSkills\nPython")
+    assert res_b["graduation_year"] == 2022
+    assert len(res_b["education_records"]) == 1
+
+    master_only = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(
+                degree="M.Sc. Computer Science",
+                institution="Tech Institute",
+                graduation_year=2024,
+                degree_evidence="M.Sc. Computer Science, Tech Institute",
+                year_evidence="2022 - 2024",
+            )
+        ],
+    )
+    res_m = _build_analysis_from_groq(master_only, text="Education\nM.Sc. Computer Science, Tech Institute (2022 - 2024)\nSkills\nPython")
+    assert res_m["graduation_year"] == 2024
+    assert len(res_m["education_records"]) == 1
+
+
+def test_multi_degree_bachelor_and_master_missing_top_level_prefers_master():
+    """With Bachelor's + Master's and missing top-level graduation_year, prefers Master's while keeping all records."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(
+                degree="Bachelor of Technology",
+                institution="City College",
+                graduation_year=2020,
+                degree_evidence="Bachelor of Technology, City College",
+                year_evidence="2016 - 2020",
+            ),
+            ExtractedEducationRecord(
+                degree="Master of Science",
+                institution="Metro University",
+                graduation_year=2023,
+                degree_evidence="Master of Science, Metro University",
+                year_evidence="2021 - 2023",
+            ),
+        ],
+    )
+    text = (
+        "Education\n"
+        "Master of Science, Metro University (2021 - 2023)\n"
+        "Bachelor of Technology, City College (2016 - 2020)\n\n"
+        "Skills\n"
+        "Python\n"
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert res["graduation_year"] == 2023
+    assert len(res["education_records"]) == 2
+    assert {r["graduation_year"] for r in res["education_records"]} == {2020, 2023}
+
+
+def test_multi_degree_completed_bachelor_and_pursuing_master():
+    """Completed Bachelor's is preferred over a currently pursuing Master's when top-level year is missing."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    future_year = CURRENT_YEAR + 2
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(
+                degree="B.Tech",
+                institution="City College",
+                graduation_year=2022,
+                degree_evidence="B.Tech, City College",
+                year_evidence="2018 - 2022",
+            ),
+            ExtractedEducationRecord(
+                degree="M.Tech",
+                institution="Metro University",
+                graduation_year=future_year,
+                degree_evidence="M.Tech, Metro University (Pursuing)",
+                year_evidence=f"Expected {future_year}",
+            ),
+        ],
+    )
+    text = (
+        "Education\n"
+        f"M.Tech, Metro University (Pursuing, Expected {future_year})\n"
+        "B.Tech, City College (2018 - 2022)\n\n"
+        "Skills\n"
+        "Python\n"
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert res["graduation_year"] == 2022
+    assert len(res["education_records"]) == 2
+
+
+def test_multi_degree_invalid_or_missing_years_returns_none():
+    """Unsupported/invalid or missing education years never invent a graduation_year."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    parsed = GroqResumeExtraction(
+        graduation_year=1890,
+        education_records=[
+            ExtractedEducationRecord(degree="B.Tech", institution="College A", graduation_year=None),
+            ExtractedEducationRecord(degree="M.Tech", institution="College B", graduation_year=None),
+        ],
+    )
+    res = _build_analysis_from_groq(parsed, text="Education\nM.Tech, College B\nB.Tech, College A\nSkills\nPython")
+    assert res["graduation_year"] is None
+    assert len(res["education_records"]) == 2
+
+
+def test_skill_canonical_aliases_and_case_variations_preserved():
+    """Canonicalized skills (PostgreSQL/Postgres, Kubernetes/K8s, JS/JavaScript, AWS) are grounded across sections."""
+    from services.groq_resume_extractor import (
+        ExtractedProject,
+        ExtractedSkillRecord,
+        GroqResumeExtraction,
+        _build_analysis_from_groq,
+    )
+
+    text = (
+        "Summary\n"
+        "Backend engineer experienced with postgres and javascript services.\n\n"
+        "Experience\n"
+        "Software Engineer | Acme Corp | 2022 - Present\n"
+        "• Deployed microservices on k8s clusters in Amazon Web Services using NodeJS.\n\n"
+        "Projects\n"
+        "Order Service\n"
+        "• Built API backed by postgres and docker.\n\n"
+        "Skills\n"
+        "python, PYTHON, FastAPI\n"
+    )
+    parsed = GroqResumeExtraction(
+        direct_skills=["PostgreSQL", "JavaScript", "Kubernetes", "AWS", "Node.js", "Python", "python", "FastAPI"],
+        direct_skill_records=[
+            ExtractedSkillRecord(skill_name="PostgreSQL", evidence="Backend engineer experienced with postgres and javascript services.", source_section="summary"),
+            ExtractedSkillRecord(skill_name="JavaScript", evidence="Backend engineer experienced with postgres and javascript services.", source_section="summary"),
+            ExtractedSkillRecord(skill_name="Kubernetes", evidence="Deployed microservices on k8s clusters in Amazon Web Services using NodeJS.", source_section="experience"),
+            ExtractedSkillRecord(skill_name="AWS", evidence="Deployed microservices on k8s clusters in Amazon Web Services using NodeJS.", source_section="experience"),
+            ExtractedSkillRecord(skill_name="Node.js", evidence="Deployed microservices on k8s clusters in Amazon Web Services using NodeJS.", source_section="experience"),
+            ExtractedSkillRecord(skill_name="Python", evidence="python, PYTHON, FastAPI", source_section="skills"),
+            ExtractedSkillRecord(skill_name="python", evidence="python, PYTHON, FastAPI", source_section="skills"),
+            ExtractedSkillRecord(skill_name="FastAPI", evidence="python, PYTHON, FastAPI", source_section="skills"),
+        ],
+        projects=[
+            ExtractedProject(
+                project_name="Order Service",
+                description="Built API backed by postgres and docker.",
+                technologies=["PostgreSQL", "Docker"],
+            )
+        ],
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert "PostgreSQL" in res["direct_skills"]
+    assert "JavaScript" in res["direct_skills"]
+    assert "Kubernetes" in res["direct_skills"]
+    assert "AWS" in res["direct_skills"]
+    assert "Node.js" in res["direct_skills"]
+    assert "FastAPI" in res["direct_skills"]
+    # Case-insensitive deduplication keeps single Python entry
+    assert sum(1 for s in res["direct_skills"] if s.lower() == "python") == 1
+    assert "PostgreSQL" in res["projects"][0]["technologies"]
+    assert "Docker" in res["projects"][0]["technologies"]
+
+
+def test_skill_appearing_in_education_coursework_not_rejected():
+    """Technical skills listed in Education coursework and Skills/Projects are not discarded."""
+    from services.groq_resume_extractor import (
+        ExtractedSkillRecord,
+        GroqResumeExtraction,
+        _build_analysis_from_groq,
+    )
+
+    text = (
+        "Education\n"
+        "B.Tech in Computer Science (2023)\n"
+        "Relevant Coursework: Machine Learning, Distributed Systems\n\n"
+        "Skills\n"
+        "Machine Learning, Distributed Systems, Python\n"
+    )
+    parsed = GroqResumeExtraction(
+        direct_skills=["Machine Learning", "Distributed Systems", "Python"],
+        direct_skill_records=[
+            ExtractedSkillRecord(skill_name="Machine Learning", evidence="Machine Learning, Distributed Systems, Python", source_section="skills"),
+            ExtractedSkillRecord(skill_name="Distributed Systems", evidence="Machine Learning, Distributed Systems, Python", source_section="skills"),
+            ExtractedSkillRecord(skill_name="Python", evidence="Machine Learning, Distributed Systems, Python", source_section="skills"),
+        ],
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert "Machine Learning" in res["direct_skills"]
+    assert "Distributed Systems" in res["direct_skills"]
+
+
+def test_unsupported_and_soft_skills_remain_rejected():
+    """Unsupported skills without evidence and soft skills remain excluded."""
+    from services.groq_resume_extractor import (
+        ExtractedSkillRecord,
+        GroqResumeExtraction,
+        _build_analysis_from_groq,
+    )
+
+    text = (
+        "Summary\n"
+        "Strong communication and teamwork.\n\n"
+        "Skills\n"
+        "Python, Communication, Teamwork\n"
+    )
+    parsed = GroqResumeExtraction(
+        direct_skills=["Python", "Communication", "Teamwork", "Rust"],
+        direct_skill_records=[
+            ExtractedSkillRecord(skill_name="Python", evidence="Python, Communication, Teamwork", source_section="skills"),
+            ExtractedSkillRecord(skill_name="Communication", evidence="Python, Communication, Teamwork", source_section="skills"),
+            ExtractedSkillRecord(skill_name="Teamwork", evidence="Python, Communication, Teamwork", source_section="skills"),
+            ExtractedSkillRecord(skill_name="Rust", evidence="", source_section="experience"),
+        ],
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert res["direct_skills"] == ["Python"]
+
+
+def test_multi_degree_conflicting_top_level_year_does_not_override_highest_completed():
+    """A lower-priority parsed.graduation_year must not override the highest completed degree's year."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    parsed = GroqResumeExtraction(
+        graduation_year=2020,
+        education_records=[
+            ExtractedEducationRecord(
+                degree="B.Tech",
+                institution="City College",
+                graduation_year=2020,
+                degree_evidence="Graduated B.Tech, City College",
+                year_evidence="2016 - 2020",
+            ),
+            ExtractedEducationRecord(
+                degree="M.Tech",
+                institution="Metro University",
+                graduation_year=2023,
+                degree_evidence="Graduated M.Tech, Metro University",
+                year_evidence="2021 - 2023",
+            ),
+        ],
+    )
+    text = (
+        "Education\n"
+        "Graduated M.Tech, Metro University (2021 - 2023)\n"
+        "Graduated B.Tech, City College (2016 - 2020)\n\n"
+        "Skills\n"
+        "Python\n"
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert res["graduation_year"] == 2023
+    assert len(res["education_records"]) == 2
+
+
+def test_multi_degree_unknown_completion_status_handled_conservatively():
+    """Unknown completion status (current year without completion wording) is not treated as confirmed completion when a future pursuing degree exists."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    future_year = CURRENT_YEAR + 2
+    parsed = GroqResumeExtraction(
+        graduation_year=CURRENT_YEAR,
+        education_records=[
+            ExtractedEducationRecord(
+                degree="B.Tech",
+                institution="City College",
+                graduation_year=CURRENT_YEAR,
+                degree_evidence="B.Tech, City College",
+                year_evidence=f"{CURRENT_YEAR - 4} - {CURRENT_YEAR}",
+            ),
+            ExtractedEducationRecord(
+                degree="M.Tech",
+                institution="Metro University",
+                graduation_year=future_year,
+                degree_evidence="M.Tech, Metro University (Pursuing)",
+                year_evidence=f"Expected {future_year}",
+            ),
+        ],
+    )
+    text = (
+        "Education\n"
+        f"M.Tech, Metro University (Pursuing, Expected {future_year})\n"
+        f"B.Tech, City College ({CURRENT_YEAR - 4} - {CURRENT_YEAR})\n\n"
+        "Skills\n"
+        "Python\n"
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert res["graduation_year"] == future_year
+    assert res["candidate_category"] == "Fresher"
+    assert len(res["education_records"]) == 2
+
+
+def test_skill_supported_only_by_education_coursework():
+    """A technical skill supported only by Relevant Coursework in Education is preserved."""
+    from services.groq_resume_extractor import (
+        ExtractedSkillRecord,
+        GroqResumeExtraction,
+        _build_analysis_from_groq,
+    )
+
+    coursework_line = "Relevant Coursework: Machine Learning, Distributed Systems"
+    text = (
+        "Education\n"
+        "B.Tech in Computer Science (2023)\n"
+        f"{coursework_line}\n\n"
+        "Skills\n"
+        "Python\n"
+    )
+    parsed = GroqResumeExtraction(
+        direct_skills=["Python", "Machine Learning"],
+        direct_skill_records=[
+            ExtractedSkillRecord(skill_name="Python", evidence="Python", source_section="skills"),
+            ExtractedSkillRecord(skill_name="Machine Learning", evidence=coursework_line, source_section="education"),
+        ],
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert "Python" in res["direct_skills"]
+    assert "Machine Learning" in res["direct_skills"]
+
+
+def test_ambiguous_aliases_and_unrelated_reverse_acronyms_rejected():
+    """Ambiguous aliases (node, js, ts) and unrelated word initials must not validate skills."""
+    from services.groq_resume_extractor import _is_skill_semantically_supported
+
+    assert _is_skill_semantically_supported("Node.js", "Configured a cluster node for failover.") is False
+    assert _is_skill_semantically_supported("JavaScript", "Reviewed js notes in ticket.") is False
+    assert _is_skill_semantically_supported("TypeScript", "Checked ts timestamp logs.") is False
+    assert _is_skill_semantically_supported("AWS", "Analyzed weekly sales across regions.") is False
+    assert _is_skill_semantically_supported("ML", "Managed logs for production servers.") is False
+    # Explicit aliases still pass
+    assert _is_skill_semantically_supported("PostgreSQL", "Backed by Postgres.") is True
+    assert _is_skill_semantically_supported("Kubernetes", "Deployed on K8s.") is True
+    assert _is_skill_semantically_supported("AWS", "Hosted on Amazon Web Services.") is True
+
+
+def test_multi_degree_overlapping_year_evidence_does_not_contaminate_completed_degree():
+    """Pursuing evidence referencing a start year must not mark a separate completed degree with that year as pursuing."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    completed_year = CURRENT_YEAR - 2
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(
+                degree="B.Tech",
+                institution="City College",
+                graduation_year=completed_year,
+                degree_evidence="B.Tech, City College",
+                year_evidence=f"{completed_year - 4} - {completed_year}",
+            ),
+            ExtractedEducationRecord(
+                degree="M.Tech",
+                institution="Metro University",
+                graduation_year=CURRENT_YEAR,
+                degree_evidence="M.Tech, Metro University (Pursuing)",
+                year_evidence=f"{completed_year} - Present",
+            ),
+        ],
+    )
+    text = (
+        "Education\n"
+        f"M.Tech, Metro University (Pursuing, {completed_year} - Present)\n"
+        f"B.Tech, City College ({completed_year - 4} - {completed_year})\n\n"
+        "Skills\n"
+        "Python\n"
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert res["graduation_year"] == completed_year
+    assert len(res["education_records"]) == 2
+
+
+def test_incomplete_capitalized_project_phrase_not_extracted_as_skill():
+    """Mixed-case project phrases like 'Image Super resolution using srcnn' must not emit 'Image Super'."""
+    from services.resume_extractor import _extract_skills_from_lines, analyze_resume, parse_resume_sections
+
+    lines = [
+        "Image Super resolution using srcnn",
+        "Built super-resolution pipeline with CNN, PyTorch, NumPy, and Pandas.",
+    ]
+    extracted = _extract_skills_from_lines(lines)
+    assert "Image Super" not in extracted
+    for expected in ("SRCNN", "CNN", "PyTorch", "NumPy", "Pandas"):
+        assert expected in extracted
+
+    resume_text = (
+        "Education\n"
+        f"B.E. in Computer Science (2023 - {CURRENT_YEAR + 1})\n\n"
+        "Skills\n"
+        "Python, PyTorch\n\n"
+        "Projects\n"
+        "Image Super resolution using srcnn\n"
+        "• Built CNN model with PyTorch, NumPy, and Pandas.\n"
+    )
+    analysis = analyze_resume(resume_text)
+    assert "Image Super" not in analysis["project_skills"]
+    assert "Image Super" not in analysis["all_skills"]
+    assert "SRCNN" in analysis["project_skills"]
+    assert "CNN" in analysis["project_skills"]
+    for expected in ("PyTorch", "NumPy", "Pandas"):
+        assert expected in analysis["project_skills"]
+
+
+def test_groq_matched_project_does_not_leak_incomplete_capitalized_phrase():
+    """_build_analysis_from_groq must not introduce 'Image Super' from matched project block lines."""
+    from services.groq_resume_extractor import ExtractedProject, GroqResumeExtraction, _build_analysis_from_groq
+
+    text = (
+        "Education\n"
+        f"B.E. in Computer Science ({CURRENT_YEAR + 1})\n\n"
+        "Skills\n"
+        "Python\n\n"
+        "Projects\n"
+        "Image Super resolution using srcnn\n"
+        "• Image Super resolution using srcnn with PyTorch, NumPy, Pandas, T5, and BERT.\n"
+    )
+    parsed = GroqResumeExtraction(
+        projects=[
+            ExtractedProject(
+                project_name="Image Super resolution using srcnn",
+                description="Image Super resolution using srcnn with PyTorch, NumPy, Pandas, T5, and BERT.",
+                technologies=["PyTorch", "NumPy", "Pandas"],
+                models_or_algorithms=["SRCNN", "T5", "BERT"],
+            )
+        ],
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert "Image Super" not in res["project_skills"]
+    assert "Image Super" not in res["all_skills"]
+    assert "SRCNN" in res["project_skills"]
+    for expected in ("PyTorch", "NumPy", "Pandas", "T5", "BERT"):
+        assert expected in res["project_skills"]
+
+
+def test_valid_capitalized_tech_phrases_followed_by_lowercase_words_preserved():
+    """Valid capitalized technology phrases followed by lowercase descriptive words must not be skipped."""
+    from services.resume_extractor import _extract_skills_from_lines
+
+    lines = [
+        "• Managed Active Directory services and Google Cloud Platform services.",
+        "• Applied Natural Language Processing techniques for document indexing.",
+    ]
+    extracted = _extract_skills_from_lines(lines)
+    assert "Active Directory" in extracted
+    assert "Google Cloud Platform" in extracted
+    assert any("Natural Language Processing" in s for s in extracted)
+
+
+# --- Phase 5B regression tests: undergraduate and higher education extraction ---
+
+def test_phase5b_only_10th_and_12th_records():
+    """1. Resume with only 10th and Intermediate returns empty education_records and graduation_year=None."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+    from services.resume_extractor import analyze_resume
+
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(degree="10th (SSC)", institution="Public High School", graduation_year=2019, degree_evidence="10th (SSC), Public High School", year_evidence="2019"),
+            ExtractedEducationRecord(degree="Intermediate (MPC)", institution="Junior College", graduation_year=2021, degree_evidence="Intermediate (MPC), Junior College", year_evidence="2021"),
+        ],
+    )
+    text = "Education\nIntermediate (MPC), Junior College (2021)\n10th (SSC), Public High School (2019)\nSkills\nPython\n"
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert res["education_records"] == []
+    assert res["graduation_year"] is None
+
+    res_fb = analyze_resume(text)
+    assert res_fb["education_records"] == []
+    assert res_fb["graduation_year"] is None
+
+
+def test_phase5b_intermediate_mpc_marks_no_year():
+    """2. Intermediate MPC with marks and no undergrad+ qualification returns empty education_records."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+    from services.resume_extractor import analyze_resume
+
+    text = "Education\nHigher Secondary Education (MPC)\nMarks: 964/1000\n\nSkills\nPython\n"
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(degree="Higher Secondary Education (MPC)", institution="", graduation_year=None, degree_evidence="Higher Secondary Education (MPC)", year_evidence=""),
+        ],
+    )
+    res_groq = _build_analysis_from_groq(parsed, text=text)
+    assert res_groq["education_records"] == []
+    assert res_groq["graduation_year"] is None
+
+    res_fb = analyze_resume(text)
+    assert res_fb["education_records"] == []
+    assert res_fb["graduation_year"] is None
+
+
+def test_phase5b_btech_missing_year_remains_null():
+    """3. Valid B.Tech without graduation year is preserved with graduation_year=None."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+    from services.resume_extractor import analyze_resume
+
+    text = "Education\nB.Tech in Computer Science, Engineering College\n\nSkills\nPython\n"
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(degree="B.Tech in Computer Science", institution="Engineering College", graduation_year=None, degree_evidence="B.Tech in Computer Science, Engineering College", year_evidence=""),
+        ],
+    )
+    res_groq = _build_analysis_from_groq(parsed, text=text)
+    assert len(res_groq["education_records"]) == 1
+    assert res_groq["education_records"][0]["graduation_year"] is None
+    assert res_groq["graduation_year"] is None
+
+    res_fb = analyze_resume(text)
+    assert len(res_fb["education_records"]) == 1
+    assert res_fb["education_records"][0]["graduation_year"] is None
+    assert res_fb["graduation_year"] is None
+
+
+def test_phase5b_10th_intermediate_and_btech():
+    """4. 10th + Intermediate + completed B.Tech retains ONLY B.Tech and selects B.Tech year."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    btech_year = CURRENT_YEAR - 1
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(degree="10th (SSC)", institution="High School", graduation_year=2019, degree_evidence="10th (SSC)", year_evidence="2019"),
+            ExtractedEducationRecord(degree="Intermediate (MPC)", institution="Junior College", graduation_year=2021, degree_evidence="Intermediate (MPC)", year_evidence="2019 - 2021"),
+            ExtractedEducationRecord(degree="B.Tech in Computer Science", institution="Engineering College", graduation_year=btech_year, degree_evidence="B.Tech in Computer Science", year_evidence=f"2021 - {btech_year}"),
+        ],
+    )
+    text = (
+        "Education\n"
+        f"B.Tech in Computer Science, Engineering College (2021 - {btech_year})\n"
+        "Intermediate (MPC), Junior College (2019 - 2021)\n"
+        "10th (SSC), High School (2019)\n\n"
+        "Skills\nPython\n"
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert len(res["education_records"]) == 1
+    assert res["education_records"][0]["degree"] == "B.Tech in Computer Science"
+    assert res["graduation_year"] == btech_year
+    assert res["candidate_category"] == "Graduated but not Experienced"
+
+
+def test_phase5b_btech_and_completed_mtech():
+    """5. B.Tech + completed M.Tech retains both and selects M.Tech year."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(degree="B.Tech", institution="College A", graduation_year=2020, degree_evidence="B.Tech", year_evidence="2016 - 2020"),
+            ExtractedEducationRecord(degree="M.Tech", institution="Institute B", graduation_year=2023, degree_evidence="M.Tech", year_evidence="2021 - 2023"),
+        ],
+    )
+    text = "Education\nM.Tech, Institute B (2021 - 2023)\nB.Tech, College A (2016 - 2020)\nSkills\nPython\n"
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert len(res["education_records"]) == 2
+    assert res["graduation_year"] == 2023
+
+
+def test_phase5b_10th_12th_and_pursuing_btech():
+    """6. 10th + 12th + pursuing B.Tech retains ONLY B.Tech and preserves Fresher status."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    btech_expected = CURRENT_YEAR + 1
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(degree="10th (SSC)", institution="High School", graduation_year=2019, degree_evidence="10th (SSC)", year_evidence="2019"),
+            ExtractedEducationRecord(degree="Intermediate (MPC)", institution="Junior College", graduation_year=2021, degree_evidence="Intermediate (MPC)", year_evidence="2021"),
+            ExtractedEducationRecord(degree="B.Tech in CSE", institution="Engineering College", graduation_year=btech_expected, degree_evidence="B.Tech in CSE (Pursuing)", year_evidence=f"2023 - {btech_expected} (Expected)"),
+        ],
+    )
+    text = (
+        "Education\n"
+        f"B.Tech in CSE, Engineering College (Pursuing, 2023 - {btech_expected} Expected)\n"
+        "Intermediate (MPC), Junior College (2021)\n"
+        "10th (SSC), High School (2019)\n\n"
+        "Skills\nPython\n"
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert len(res["education_records"]) == 1
+    assert res["education_records"][0]["degree"] == "B.Tech in CSE"
+    assert res["graduation_year"] == btech_expected
+    assert res["candidate_category"] == "Fresher"
+
+
+def test_phase5b_completed_btech_and_pursuing_mtech():
+    """7. Completed B.Tech + pursuing M.Tech retains both and selects completed B.Tech year."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    mtech_expected = CURRENT_YEAR + 2
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(degree="B.Tech", institution="College A", graduation_year=2022, degree_evidence="B.Tech", year_evidence="2018 - 2022"),
+            ExtractedEducationRecord(degree="M.Tech", institution="University B", graduation_year=mtech_expected, degree_evidence="M.Tech (Pursuing)", year_evidence=f"Expected {mtech_expected}"),
+        ],
+    )
+    text = (
+        "Education\n"
+        f"M.Tech, University B (Pursuing, Expected {mtech_expected})\n"
+        "B.Tech, College A (2018 - 2022)\n\n"
+        "Skills\nPython\n"
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert len(res["education_records"]) == 2
+    assert res["graduation_year"] == 2022
+
+
+def test_phase5b_btech_mtech_and_phd():
+    """8. B.Tech + M.Tech + Ph.D. retains all 3 records and selects Ph.D. year."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(degree="B.Tech", institution="College A", graduation_year=2018, degree_evidence="B.Tech", year_evidence="2014 - 2018"),
+            ExtractedEducationRecord(degree="M.Tech", institution="Institute B", graduation_year=2020, degree_evidence="M.Tech", year_evidence="2018 - 2020"),
+            ExtractedEducationRecord(degree="Ph.D. in AI", institution="University C", graduation_year=2024, degree_evidence="Ph.D. in AI", year_evidence="2020 - 2024"),
+        ],
+    )
+    text = "Education\nPh.D. in AI, University C (2020 - 2024)\nM.Tech, Institute B (2018 - 2020)\nB.Tech, College A (2014 - 2018)\nSkills\nPython\n"
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert len(res["education_records"]) == 3
+    assert res["graduation_year"] == 2024
+
+
+def test_phase5b_diploma_excluded_alongside_btech():
+    """9. Diploma + B.Tech retains ONLY B.Tech in both Groq and fallback paths."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+    from services.resume_extractor import analyze_resume
+
+    btech_year = CURRENT_YEAR - 1
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(degree="Diploma in Computer Engineering", institution="State Polytechnic", graduation_year=2020, degree_evidence="Diploma in Computer Engineering", year_evidence="2017 - 2020"),
+            ExtractedEducationRecord(degree="B.Tech in CSE", institution="Engineering College", graduation_year=btech_year, degree_evidence="B.Tech in CSE", year_evidence=f"2020 - {btech_year}"),
+        ],
+    )
+    text = (
+        "Education\n"
+        f"B.Tech in CSE, Engineering College (2020 - {btech_year})\n"
+        "Diploma in Computer Engineering, State Polytechnic (2017 - 2020)\n\n"
+        "Skills\nPython\n"
+    )
+    res_groq = _build_analysis_from_groq(parsed, text=text)
+    assert len(res_groq["education_records"]) == 1
+    assert res_groq["education_records"][0]["degree"] == "B.Tech in CSE"
+    assert res_groq["graduation_year"] == btech_year
+
+    res_fb = analyze_resume(text)
+    assert len(res_fb["education_records"]) == 1
+    assert "B.Tech" in res_fb["education_records"][0]["degree"]
+    assert res_fb["graduation_year"] == btech_year
+
+
+def test_phase5b_fallback_extraction_12th_and_btech():
+    """10. Local fallback extraction excludes 12th and retains ONLY B.Tech."""
+    from services.resume_extractor import analyze_resume
+
+    btech_year = CURRENT_YEAR - 1
+    text = (
+        "Education\n"
+        f"B.Tech in Computer Science, State Engineering College (2021 - {btech_year})\n"
+        "Higher Secondary Education (MPC), City Junior College (2019 - 2021)\n"
+        "Marks: 964/1000\n\n"
+        "Skills\n"
+        "Python, SQL\n"
+    )
+    res = analyze_resume(text)
+    assert len(res["education_records"]) == 1
+    assert "B.Tech" in res["education_records"][0]["degree"]
+    assert res["education_records"][0]["graduation_year"] == btech_year
+    assert res["graduation_year"] == btech_year
+
+
+def test_phase5b_certifications_separate_from_education():
+    """11. Certifications stay separate and school-level records are excluded."""
+    from services.groq_resume_extractor import (
+        ExtractedCertificationRecord,
+        ExtractedEducationRecord,
+        GroqResumeExtraction,
+        _build_analysis_from_groq,
+    )
+
+    parsed = GroqResumeExtraction(
+        graduation_year=2025,
+        education_records=[
+            ExtractedEducationRecord(degree="12th (HSC)", institution="Junior College", graduation_year=2020, degree_evidence="12th (HSC)", year_evidence="2020"),
+            ExtractedEducationRecord(degree="B.Tech", institution="Engineering College", graduation_year=2024, degree_evidence="B.Tech", year_evidence="2020 - 2024"),
+        ],
+        certifications=[
+            ExtractedCertificationRecord(certification_name="AWS Certified Developer", issuer="Amazon Web Services", year=2025, evidence="AWS Certified Developer (2025)"),
+        ],
+    )
+    text = (
+        "Education\nB.Tech, Engineering College (2020 - 2024)\n12th (HSC), Junior College (2020)\n\n"
+        "Certifications\nAWS Certified Developer (2025)\n\n"
+        "Skills\nPython\n"
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert len(res["education_records"]) == 1
+    assert res["education_records"][0]["degree"] == "B.Tech"
+    assert len(res["certifications"]) == 1
+    assert res["graduation_year"] == 2024
+
+
+def test_phase5b_missing_or_ambiguous_completion_status():
+    """12. Missing/ambiguous completion status (current year without completion wording) routes conservatively."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    mtech_expected = CURRENT_YEAR + 2
+    parsed = GroqResumeExtraction(
+        graduation_year=CURRENT_YEAR,
+        education_records=[
+            ExtractedEducationRecord(degree="B.Tech", institution="College A", graduation_year=CURRENT_YEAR, degree_evidence="B.Tech, College A", year_evidence=f"{CURRENT_YEAR - 4} - {CURRENT_YEAR}"),
+            ExtractedEducationRecord(degree="M.Tech", institution="University B", graduation_year=mtech_expected, degree_evidence="M.Tech, University B (Pursuing)", year_evidence=f"Expected {mtech_expected}"),
+        ],
+    )
+    text = (
+        "Education\n"
+        f"M.Tech, University B (Pursuing, Expected {mtech_expected})\n"
+        f"B.Tech, College A ({CURRENT_YEAR - 4} - {CURRENT_YEAR})\n\n"
+        "Skills\nPython\n"
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert len(res["education_records"]) == 2
+    assert res["graduation_year"] == mtech_expected
+    assert res["candidate_category"] == "Fresher"
+
+
+def test_phase5b_10th_12th_and_current_year_pursuing_btech():
+    """Completed 10th + 12th are excluded and current-year pursuing B.Tech returns graduation_year=None and Fresher."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(degree="10th (SSC)", institution="High School", graduation_year=2019, degree_evidence="10th (SSC)", year_evidence="2019"),
+            ExtractedEducationRecord(degree="12th (HSC)", institution="Junior College", graduation_year=2021, degree_evidence="12th (HSC)", year_evidence="2021"),
+            ExtractedEducationRecord(degree="B.Tech in CSE", institution="Engineering College", graduation_year=CURRENT_YEAR, degree_evidence="B.Tech in CSE (Pursuing)", year_evidence=f"{CURRENT_YEAR - 4} - {CURRENT_YEAR} (Pursuing)"),
+        ],
+    )
+    text = (
+        "Education\n"
+        f"B.Tech in CSE, Engineering College ({CURRENT_YEAR - 4} - {CURRENT_YEAR}, Pursuing)\n"
+        "12th (HSC), Junior College (2021)\n"
+        "10th (SSC), High School (2019)\n\n"
+        "Skills\nPython\n"
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert len(res["education_records"]) == 1
+    assert res["education_records"][0]["degree"] == "B.Tech in CSE"
+    assert res["graduation_year"] is None
+    assert res["candidate_category"] == "Fresher"
+
+
+def test_phase5b_10th_12th_and_unknown_qualification_excluded():
+    """School-level and unrecognized qualifications are excluded when no undergraduate+ degree exists."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    parsed = GroqResumeExtraction(
+        graduation_year=2022,
+        education_records=[
+            ExtractedEducationRecord(degree="10th (SSC)", institution="High School", graduation_year=2019, degree_evidence="10th (SSC)", year_evidence="2019"),
+            ExtractedEducationRecord(degree="12th (HSC)", institution="Junior College", graduation_year=2021, degree_evidence="12th (HSC)", year_evidence="2021"),
+            ExtractedEducationRecord(degree="Foundation Program", institution="Open Academy", graduation_year=2022, degree_evidence="Foundation Program", year_evidence="2022"),
+        ],
+    )
+    text = (
+        "Education\n"
+        "Foundation Program, Open Academy (2022)\n"
+        "12th (HSC), Junior College (2021)\n"
+        "10th (SSC), High School (2019)\n\n"
+        "Skills\nPython\n"
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert res["education_records"] == []
+    assert res["graduation_year"] is None
+
+
+def test_phase5b_10th_12th_current_year_pursuing_btech_and_future_pursuing_mtech():
+    """Only B.Tech and M.Tech are retained; future pursuing M.Tech retains priority over current-year pursuing B.Tech."""
+    from services.groq_resume_extractor import ExtractedEducationRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    mtech_future = CURRENT_YEAR + 2
+    parsed = GroqResumeExtraction(
+        graduation_year=None,
+        education_records=[
+            ExtractedEducationRecord(degree="10th (SSC)", institution="High School", graduation_year=2018, degree_evidence="10th (SSC)", year_evidence="2018"),
+            ExtractedEducationRecord(degree="12th (HSC)", institution="Junior College", graduation_year=2020, degree_evidence="12th (HSC)", year_evidence="2020"),
+            ExtractedEducationRecord(degree="B.Tech", institution="College A", graduation_year=CURRENT_YEAR, degree_evidence="B.Tech (Pursuing)", year_evidence=f"Expected {CURRENT_YEAR}"),
+            ExtractedEducationRecord(degree="M.Tech", institution="University B", graduation_year=mtech_future, degree_evidence="M.Tech (Pursuing)", year_evidence=f"Expected {mtech_future}"),
+        ],
+    )
+    text = (
+        "Education\n"
+        f"M.Tech, University B (Pursuing, Expected {mtech_future})\n"
+        f"B.Tech, College A (Pursuing, Expected {CURRENT_YEAR})\n"
+        "12th (HSC), Junior College (2020)\n"
+        "10th (SSC), High School (2018)\n\n"
+        "Skills\nPython\n"
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert len(res["education_records"]) == 2
+    assert {r["degree"] for r in res["education_records"]} == {"B.Tech", "M.Tech"}
+    assert res["graduation_year"] == mtech_future
+    assert res["candidate_category"] == "Fresher"
+
+
+# --- Phase 5C regression tests: skill deduplication & canonicalization ---
+
+@pytest.mark.parametrize(
+    "inputs",
+    [
+        ["Transformer", "Transformer models"],
+        ["Transformer models", "Transformer"],
+        ["Transformers", "Transformer models"],
+        ["Transformer model", "Transformer models"],
+        ["Transformer", "Transformer model"],
+        ["Transformer model", "Transformer"],
+        ["Transformers", "Transformer model"],
+        ["Transformer model", "Transformers"],
+    ],
+)
+def test_phase5c_transformer_variants_deduplicate_to_transformer_models(inputs):
+    """Equivalent Transformer forms deduplicate to a single 'Transformer models' entry regardless of order."""
+    from services.resume_extractor import _dedupe_skills
+
+    assert _dedupe_skills(inputs) == ["Transformer models"]
+
+
+def test_phase5c_explicit_postgres_and_k8s_aliases():
+    """Postgres -> PostgreSQL and K8s -> Kubernetes deduplicate cleanly without merging Mongo."""
+    from services.resume_extractor import _dedupe_skills
+
+    assert _dedupe_skills(["Postgres", "PostgreSQL"]) == ["PostgreSQL"]
+    assert _dedupe_skills(["PostgreSQL", "Postgres"]) == ["PostgreSQL"]
+    assert _dedupe_skills(["K8s", "Kubernetes"]) == ["Kubernetes"]
+    assert _dedupe_skills(["Kubernetes", "K8s"]) == ["Kubernetes"]
+    assert _dedupe_skills(["Mongo", "MongoDB"]) == ["Mongo", "MongoDB"]
+
+
+def test_phase5c_distinct_versions_remain_separate():
+    """Distinct technology versions (HTML/HTML5, CSS/CSS3, Python 2/Python 3) must remain separate."""
+    from services.resume_extractor import _dedupe_skills
+
+    assert _dedupe_skills(["HTML", "HTML5", "CSS", "CSS3"]) == ["HTML", "HTML5", "CSS", "CSS3"]
+    assert _dedupe_skills(["Python 2", "Python 3"]) == ["Python 2", "Python 3"]
+
+
+def test_phase5c_cross_section_merge_deduplicates_transformers():
+    """Direct skills with 'Transformers' and project skills with 'Transformer models' produce one entry in all_skills."""
+    from services.groq_resume_extractor import (
+        ExtractedProject,
+        ExtractedSkillRecord,
+        GroqResumeExtraction,
+        _build_analysis_from_groq,
+    )
+
+    text = (
+        "Skills\n"
+        "Python, Transformers\n\n"
+        "Projects\n"
+        "Legal QA\n"
+        "• Built pipeline using Transformer models and PyTorch.\n"
+    )
+    parsed = GroqResumeExtraction(
+        direct_skills=["Python", "Transformers"],
+        direct_skill_records=[
+            ExtractedSkillRecord(skill_name="Python", evidence="Python, Transformers", source_section="skills"),
+            ExtractedSkillRecord(skill_name="Transformers", evidence="Python, Transformers", source_section="skills"),
+        ],
+        projects=[
+            ExtractedProject(
+                project_name="Legal QA",
+                description="Built pipeline using Transformer models and PyTorch.",
+                technologies=["PyTorch"],
+                models_or_algorithms=["Transformer models"],
+            )
+        ],
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    transformer_entries = [s for s in res["all_skills"] if "transformer" in s.lower()]
+    assert transformer_entries == ["Transformer models"]
+
+
+# --- Top 5 Skills regression tests ---
+
+def test_top5_more_than_five_programming_languages():
+    """1. When >5 programming languages exist, Top 5 contains only languages ranked by evidence."""
+    from services.resume_extractor import _select_top_five_skills, parse_resume_sections
+
+    text = (
+        "Experience\n"
+        "Software Engineer | Acme Corp | 2022 - Present\n"
+        "• Built services in Python, Java, and Go.\n\n"
+        "Projects\n"
+        "Compiler Tool\n"
+        "• Implemented parser in C++ and Rust.\n\n"
+        "Skills\n"
+        "Python, Java, Go, C++, Rust, Ruby, PHP\n"
+    )
+    sections = parse_resume_sections(text)
+    skills = ["Python", "Java", "Go", "C++", "Rust", "Ruby", "PHP"]
+    top = _select_top_five_skills(skills, sections=sections)
+    assert len(top) == 5
+    assert set(top[:3]) == {"Python", "Java", "Go"}
+    assert set(top[3:5]) == {"C++", "Rust"}
+
+
+def test_top5_multiple_languages_and_frameworks():
+    """2. Languages outrank frameworks even if frameworks have higher section weight."""
+    from services.resume_extractor import _select_top_five_skills, parse_resume_sections
+
+    text = (
+        "Experience\n"
+        "Backend Engineer | Acme Corp | 2022 - Present\n"
+        "• Built APIs with Django and React.\n\n"
+        "Skills\n"
+        "Python, Java, TypeScript, Django, React, Flask\n"
+    )
+    sections = parse_resume_sections(text)
+    skills = ["Django", "React", "Flask", "Python", "Java", "TypeScript"]
+    top = _select_top_five_skills(skills, sections=sections)
+    assert len(top) == 5
+    assert set(top[:3]) == {"Python", "Java", "TypeScript"}
+    assert set(top[3:5]) == {"Django", "React"}
+
+
+def test_top5_two_languages_two_frameworks_and_other_skills():
+    """3. 2 languages + 2 frameworks + multiple other skills selects 2 languages, 2 frameworks, and highest-scored other skill."""
+    from services.resume_extractor import _select_top_five_skills, parse_resume_sections
+
+    text = (
+        "Experience\n"
+        "Cloud Engineer | Acme Corp | 2022 - Present\n"
+        "• Deployed containers with Docker and Kubernetes.\n\n"
+        "Skills\n"
+        "Python, JavaScript, React, Node.js, Docker, AWS, Git, MySQL\n"
+    )
+    sections = parse_resume_sections(text)
+    skills = ["Python", "JavaScript", "React", "Node.js", "Docker", "AWS", "Git", "MySQL"]
+    top = _select_top_five_skills(skills, sections=sections)
+    assert top[:2] == ["JavaScript", "Python"]
+    assert set(top[2:4]) == {"React", "Node.js"}
+    assert top[4] == "Docker"
+
+
+def test_top5_fewer_than_five_skills():
+    """4. Fewer than 5 valid skills returns only the available skills."""
+    from services.resume_extractor import _select_top_five_skills
+
+    assert _select_top_five_skills(["Docker", "Python", "React"]) == ["Python", "React", "Docker"]
+    assert _select_top_five_skills([]) == []
+
+
+def test_top5_duplicate_skill_normalization():
+    """5. Duplicate/variant skills are normalized and deduplicated before Top 5 selection."""
+    from services.resume_extractor import _select_top_five_skills
+
+    top = _select_top_five_skills(["python", "Python", "Postgres", "PostgreSQL", "K8s", "Kubernetes", "ReactJS", "React"])
+    assert len(top) == 4
+    assert top == ["Python", "React", "Kubernetes", "PostgreSQL"]
+
+
+def test_top5_unknown_valid_technical_skills():
+    """6. Unknown valid technical skills fall into Priority 3 (Other Technical Skills)."""
+    from services.resume_extractor import _select_top_five_skills, parse_resume_sections
+
+    text = (
+        "Experience\n"
+        "Automation Engineer | Acme Corp | 2022 - Present\n"
+        "• Programmed BACnet controllers and Pulumi stacks.\n\n"
+        "Skills\n"
+        "Python, React, BACnet, Pulumi, Git\n"
+    )
+    sections = parse_resume_sections(text)
+    top = _select_top_five_skills(["Python", "React", "BACnet", "Pulumi", "Git"], sections=sections)
+    assert top[:2] == ["Python", "React"]
+    assert set(top[2:]) == {"BACnet", "Pulumi", "Git"}
+
+
+def test_top5_unsupported_skills_excluded():
+    """7. Unsupported/ungrounded skills rejected by Groq grounding never enter all_skills or top_skills."""
+    from services.groq_resume_extractor import ExtractedSkillRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    text = "Skills\nPython, FastAPI\n"
+    parsed = GroqResumeExtraction(
+        direct_skills=["Python", "FastAPI", "Rust", "Communication"],
+        direct_skill_records=[
+            ExtractedSkillRecord(skill_name="Python", evidence="Python, FastAPI", source_section="skills"),
+            ExtractedSkillRecord(skill_name="FastAPI", evidence="Python, FastAPI", source_section="skills"),
+            ExtractedSkillRecord(skill_name="Rust", evidence="", source_section="experience"),
+            ExtractedSkillRecord(skill_name="Communication", evidence="Python, FastAPI", source_section="skills"),
+        ],
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert res["all_skills"] == ["Python", "FastAPI"]
+    assert res["top_skills"] == ["Python", "FastAPI"]
+
+
+def test_top5_groq_extraction_preserves_all_skills():
+    """8 & 10. Groq extraction preserves all_skills while selecting top_skills of length 5."""
+    from services.groq_resume_extractor import ExtractedProject, ExtractedSkillRecord, GroqResumeExtraction, _build_analysis_from_groq
+
+    text = (
+        "Experience\n"
+        "Software Engineer | Acme Corp | 2022 - Present\n"
+        "• Built backend APIs with Python, Django, and Docker.\n\n"
+        "Projects\n"
+        "Web Portal\n"
+        "• Developed UI using JavaScript, React, HTML5, and CSS3.\n\n"
+        "Skills\n"
+        "Python, JavaScript, Django, React, Docker, HTML5, CSS3, Git\n"
+    )
+    parsed = GroqResumeExtraction(
+        direct_skills=["Python", "JavaScript", "Django", "React", "Docker", "HTML5", "CSS3", "Git"],
+        direct_skill_records=[
+            ExtractedSkillRecord(skill_name=s, evidence="Python, JavaScript, Django, React, Docker, HTML5, CSS3, Git", source_section="skills")
+            for s in ("Python", "JavaScript", "Django", "React", "Docker", "HTML5", "CSS3", "Git")
+        ],
+        projects=[
+            ExtractedProject(
+                project_name="Web Portal",
+                description="Developed UI using JavaScript, React, HTML5, and CSS3.",
+                technologies=["JavaScript", "React", "HTML5", "CSS3"],
+            )
+        ],
+    )
+    res = _build_analysis_from_groq(parsed, text=text)
+    assert set(res["all_skills"]) >= {"Python", "JavaScript", "Django", "React", "Docker", "HTML5", "CSS3", "Git"}
+    assert len(res["all_skills"]) > 5
+    assert len(res["top_skills"]) == 5
+    assert set(res["top_skills"][:2]) == {"Python", "JavaScript"}
+    assert set(res["top_skills"][2:4]) == {"Django", "React"}
+    assert res["top_skills"][4] == "Docker"
+
+
+def test_top5_local_fallback_preserves_all_skills():
+    """9 & 10. Local fallback preserves all_skills while selecting top_skills of length 5."""
+    from services.resume_extractor import analyze_resume
+
+    text = (
+        "Education\n"
+        f"B.Tech in Computer Science ({CURRENT_YEAR - 1})\n\n"
+        "Skills\n"
+        "Python, Java, JavaScript, React, Django, Docker, Git, MySQL\n"
+    )
+    res = analyze_resume(text)
+    assert len(res["all_skills"]) == 8
+    assert len(res["top_skills"]) == 5
+    assert set(res["top_skills"][:3]) == {"Python", "Java", "JavaScript"}
+    assert set(res["top_skills"][3:5]) == {"React", "Django"}
+
+
+def test_top5_frontend_binds_only_top_skills():
+    """11. Frontend HTML and JS bind only top_skills in the primary skills display."""
+    root = Path(__file__).resolve().parent.parent
+    html_text = (root / "templates" / "index.html").read_text(encoding="utf-8")
+    js_text = (root / "static" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="resume_top_skills"' in html_text
+    assert 'id="resume_direct_skills"' not in html_text
+    assert 'id="resume_project_skills"' not in html_text
+    assert "data.top_skills" in js_text
+    assert "renderSkillChips('resume_top_skills'" in js_text
+    assert "renderSkillChips('resume_direct_skills'" not in js_text
+
+
+def test_top5_selection_is_deterministic():
+    """12. Top 5 selection is deterministic regardless of input skill ordering."""
+    from services.resume_extractor import _select_top_five_skills, parse_resume_sections
+
+    text = (
+        "Experience\n"
+        "Developer | Acme Corp | 2022 - Present\n"
+        "• Built services with Python, React, and Docker.\n\n"
+        "Skills\n"
+        "Python, Java, React, Django, Docker, Git\n"
+    )
+    sections = parse_resume_sections(text)
+    order_a = ["Python", "Java", "React", "Django", "Docker", "Git"]
+    order_b = list(reversed(order_a))
+    assert _select_top_five_skills(order_a, sections=sections) == _select_top_five_skills(order_b, sections=sections)
