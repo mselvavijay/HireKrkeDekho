@@ -335,7 +335,8 @@
             <!-- The Real Working Workspace Frame -->
             <div class="workspace-frame">
                 <!-- Mobile Navigation Bar (visible below 1000px) -->
-                <div class="mobile-consultation-bar">
+              
+  <div class="mobile-consultation-bar">
                     <button class="mobile-menu-btn" type="button" onclick="toggleMobileSidebar()" aria-label="Toggle consultation menu" title="History & New Consultation">
                         <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
                     </button>
@@ -832,81 +833,7 @@
             <div id="race_leaderboard_rows" class="leaderboard-rows" aria-live="polite"></div>
             <p class="race-status">Ranked by score, then total time, then earliest finish.</p>
         </div>
-    </div>    <div class="modal-overlay" id="mock_interview_modal_overlay" role="dialog" aria-modal="true" aria-labelledby="mock_interview_modal_title" onclick="if (event.target === this) closeMockInterviewModal()">
-        <div class="auth-modal mock-interview-modal">
-            <div class="modal-header">
-                <div>
-                    <h3 class="modal-title" id="mock_interview_modal_title">Mock Interview Setup</h3>
-                    <p class="mock-interview-desc">Upload your resume to personalize your interview preparation. Supported formats: PDF, DOCX, and TXT.</p>
-                </div>
-                <button class="btn-modal-close" type="button" onclick="closeMockInterviewModal()" aria-label="Close">&times;</button>
-            </div>
-            <div class="mock-interview-body">
-                <div class="resume-upload-box">
-                    <label class="resume-file-dropzone" for="resume_file_input">
-                        <input type="file" id="resume_file_input" accept=".pdf,.docx,.txt" class="resume-file-input" />
-                        <span class="resume-file-prompt">Choose a resume file (PDF, DOCX, or TXT)</span>
-                        <span id="resume_filename" class="resume-filename">No file selected</span>
-                    </label>
-                    <button type="button" id="resume_upload_btn" class="btn-resume btn-resume-full">Upload Resume</button>
-                </div>
-                <div id="resume_status" class="resume-status" aria-live="polite"></div>
-                <div id="resume_analysis_panel" class="resume-analysis-panel" hidden>
-                    <div class="resume-analysis-section" id="resume_status_section">
-                        <h4 class="resume-analysis-heading">Resume Status</h4>
-                        <dl class="resume-meta-grid">
-                            <div class="resume-meta-item" id="resume_meta_validation_row" hidden>
-                                <dt>Validation</dt>
-                                <dd id="resume_meta_validation"></dd>
-                            </div>
-                            <div class="resume-meta-item" id="resume_meta_filename_row" hidden>
-                                <dt>Filename</dt>
-                                <dd id="resume_meta_filename"></dd>
-                            </div>
-                            <div class="resume-meta-item" id="resume_meta_filetype_row" hidden>
-                                <dt>File Type</dt>
-                                <dd id="resume_meta_filetype"></dd>
-                            </div>
-                            <div class="resume-meta-item" id="resume_meta_charcount_row" hidden>
-                                <dt>Characters</dt>
-                                <dd id="resume_meta_charcount"></dd>
-                            </div>
-                        </dl>
-                    </div>
-                    <div class="resume-analysis-section" id="resume_candidate_section">
-                        <h4 class="resume-analysis-heading">Candidate Information</h4>
-                        <dl class="resume-meta-grid">
-                            <div class="resume-meta-item" id="resume_category_row" hidden>
-                                <dt>Category</dt>
-                                <dd><span id="resume_candidate_category" class="resume-category-badge"></span></dd>
-                            </div>
-                            <div class="resume-meta-item" id="resume_graduation_year_row" hidden>
-                                <dt>Graduation Year</dt>
-                                <dd id="resume_graduation_year"></dd>
-                            </div>
-                        </dl>
-                        <div class="resume-subblock" id="resume_experience_block">
-                            <div class="resume-subblock-label">Experience Evidence</div>
-                            <ul id="resume_experience_evidence" class="resume-evidence-list" hidden></ul>
-                            <p id="resume_experience_empty" class="resume-empty-note" hidden>No work or internship experience detected.</p>
-                        </div>
-                    </div>
-                    <div class="resume-analysis-section" id="resume_skills_section">
-                        <h4 class="resume-analysis-heading">Top 5 Skills</h4>
-                        <div class="resume-subblock" id="resume_top_skills_block">
-                            <div id="resume_top_skills" class="resume-skill-chips"></div>
-                            <p id="resume_top_skills_empty" class="resume-empty-note" hidden>No skills detected.</p>
-                        </div>
-                    </div>
-                </div>
-                <details id="resume_extracted_details" class="resume-extracted-details" hidden>
-                    <summary class="resume-extracted-summary">View Extracted Resume Text</summary>
-                    <pre id="resume_extracted" class="resume-extracted"></pre>
-                </details>
-            </div>
-        </div>
-    </div>
-    <div class="modal-overlay" id="premium_modal_overlay" role="dialog" aria-modal="true" aria-labelledby="premium_modal_title">
+    </div>    <div class="modal-overlay" id="premium_modal_overlay" role="dialog" aria-modal="true" aria-labelledby="premium_modal_title">
         <div class="auth-modal" style="max-width: 460px;">
             <div class="modal-header">
                 <div>
