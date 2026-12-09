@@ -68,7 +68,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Poppins:wght@500;600;700&display=swap"
         rel="stylesheet">
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="/static/app.css?v=20261124-perf-v1">
+<link rel="stylesheet" href="/static/app.css?v=20261209-resume-v2">
 <link rel="stylesheet" href="/static/tabs.css?v=20261126-v1">
     <link rel="icon" type="image/png" href="/static/favicon.ico">
     <link rel="shortcut icon" type="image/png" href="/static/favicon.ico">
@@ -892,63 +892,90 @@
                 </div>
                 <div id="resume_status" class="resume-status" aria-live="polite"></div>
                 <div id="resume_analysis_panel" class="resume-analysis-panel" hidden>
-                    <div class="resume-analysis-section" id="resume_status_section">
-                        <h4 class="resume-analysis-heading">Resume Status</h4>
-                        <dl class="resume-meta-grid">
-                            <div class="resume-meta-item" id="resume_meta_validation_row" hidden>
-                                <dt>Validation</dt>
-                                <dd id="resume_meta_validation"></dd>
-                            </div>
-                            <div class="resume-meta-item" id="resume_meta_filename_row" hidden>
-                                <dt>Filename</dt>
-                                <dd id="resume_meta_filename"></dd>
-                            </div>
-                            <div class="resume-meta-item" id="resume_meta_filetype_row" hidden>
-                                <dt>File Type</dt>
-                                <dd id="resume_meta_filetype"></dd>
-                            </div>
-                            <div class="resume-meta-item" id="resume_meta_charcount_row" hidden>
-                                <dt>Characters</dt>
-                                <dd id="resume_meta_charcount"></dd>
-                            </div>
-                        </dl>
-                    </div>
                     <div class="resume-analysis-section" id="resume_candidate_section">
                         <h4 class="resume-analysis-heading">Candidate Information</h4>
                         <dl class="resume-meta-grid">
-                            <div class="resume-meta-item" id="resume_category_row" hidden>
-                                <dt>Category</dt>
+                            <div class="resume-meta-item" id="resume_validation_row">
+                                <dt>Validation Status</dt>
+                                <dd><span id="resume_meta_validation" class="resume-category-badge"></span></dd>
+                            </div>
+                            <div class="resume-meta-item" id="resume_category_row">
+                                <dt>Candidate Category</dt>
                                 <dd><span id="resume_candidate_category" class="resume-category-badge"></span></dd>
                             </div>
-                            <div class="resume-meta-item" id="resume_graduation_year_row" hidden>
+                            <div class="resume-meta-item" id="resume_graduation_year_row">
                                 <dt>Graduation Year</dt>
                                 <dd id="resume_graduation_year"></dd>
                             </div>
+                            <div class="resume-meta-item" id="resume_target_role_row">
+                                <dt>Target Role</dt>
+                                <dd id="resume_target_role"></dd>
+                            </div>
                         </dl>
-                        <div class="resume-subblock" id="resume_experience_block">
-                            <div class="resume-subblock-label">Experience Evidence</div>
-                            <ul id="resume_experience_evidence" class="resume-evidence-list" hidden></ul>
-                            <p id="resume_experience_empty" class="resume-empty-note" hidden>No work or internship experience detected.</p>
-                        </div>
                     </div>
                     <div class="resume-analysis-section" id="resume_skills_section">
                         <h4 class="resume-analysis-heading">Skills</h4>
-                        <div class="resume-subblock" id="resume_direct_skills_block">
-                            <div class="resume-subblock-label">Direct Skills</div>
-                            <div id="resume_direct_skills" class="resume-skill-chips"></div>
-                            <p id="resume_direct_skills_empty" class="resume-empty-note" hidden>No direct skills listed.</p>
+                        <div class="resume-subblock">
+                            <div class="resume-subblock-label">Programming Languages</div>
+                            <div id="resume_skills_languages" class="resume-skill-chips"></div>
+                            <p id="resume_skills_languages_empty" class="resume-empty-note" hidden>No programming languages listed.</p>
                         </div>
-                        <div class="resume-subblock" id="resume_project_skills_block">
-                            <div class="resume-subblock-label">Project Skills</div>
-                            <div id="resume_project_skills" class="resume-skill-chips"></div>
-                            <p id="resume_project_skills_empty" class="resume-empty-note" hidden>No project technologies detected.</p>
+                        <div class="resume-subblock">
+                            <div class="resume-subblock-label">Frameworks</div>
+                            <div id="resume_skills_frameworks" class="resume-skill-chips"></div>
+                            <p id="resume_skills_frameworks_empty" class="resume-empty-note" hidden>No frameworks listed.</p>
+                        </div>
+                        <div class="resume-subblock">
+                            <div class="resume-subblock-label">Tools and Libraries</div>
+                            <div id="resume_skills_tools" class="resume-skill-chips"></div>
+                            <p id="resume_skills_tools_empty" class="resume-empty-note" hidden>No tools or libraries listed.</p>
+                        </div>
+                        <div class="resume-subblock">
+                            <div class="resume-subblock-label">Concepts</div>
+                            <div id="resume_skills_concepts" class="resume-skill-chips"></div>
+                            <p id="resume_skills_concepts_empty" class="resume-empty-note" hidden>No concepts listed.</p>
+                        </div>
+                    </div>
+                    <div class="resume-analysis-section" id="resume_experience_section">
+                        <h4 class="resume-analysis-heading">Experience</h4>
+                        <div id="resume_experience_list" class="resume-record-list" hidden></div>
+                        <p id="resume_experience_empty" class="resume-empty-note" hidden>No work or internship experience detected.</p>
+                    </div>
+                    <div class="resume-analysis-section" id="resume_projects_section">
+                        <h4 class="resume-analysis-heading">Projects</h4>
+                        <div id="resume_projects_list" class="resume-record-list" hidden></div>
+                        <p id="resume_projects_empty" class="resume-empty-note" hidden>No projects detected.</p>
+                    </div>
+                    <div class="resume-analysis-section" id="resume_achievements_section">
+                        <h4 class="resume-analysis-heading">Achievements</h4>
+                        <ul id="resume_achievements_list" class="resume-evidence-list" hidden></ul>
+                        <p id="resume_achievements_empty" class="resume-empty-note" hidden>No achievements detected.</p>
+                    </div>
+                    <div class="resume-analysis-section" id="resume_interview_context_section">
+                        <h4 class="resume-analysis-heading">Interview Context</h4>
+                        <dl class="resume-meta-grid">
+                            <div class="resume-meta-item">
+                                <dt>Experience Level</dt>
+                                <dd id="resume_ctx_experience_level"></dd>
+                            </div>
+                        </dl>
+                        <div class="resume-subblock">
+                            <div class="resume-subblock-label">Primary Domains</div>
+                            <div id="resume_ctx_primary_domains" class="resume-skill-chips"></div>
+                            <p id="resume_ctx_primary_domains_empty" class="resume-empty-note" hidden>No primary domains identified.</p>
+                        </div>
+                        <div class="resume-subblock">
+                            <div class="resume-subblock-label">Strongest Skills</div>
+                            <div id="resume_ctx_strongest_skills" class="resume-skill-chips"></div>
+                            <p id="resume_ctx_strongest_skills_empty" class="resume-empty-note" hidden>No strongest skills identified.</p>
+                        </div>
+                        <div class="resume-subblock">
+                            <div class="resume-subblock-label">Interview Focus</div>
+                            <div id="resume_ctx_interview_focus" class="resume-skill-chips"></div>
+                            <p id="resume_ctx_interview_focus_empty" class="resume-empty-note" hidden>No interview focus areas identified.</p>
                         </div>
                     </div>
                 </div>
-                <details id="resume_extracted_details" class="resume-extracted-details" hidden>
-                    <summary class="resume-extracted-summary">View Extracted Resume Text</summary>
-                    <pre id="resume_extracted" class="resume-extracted"></pre>
-                </details>
             </div>
         </div>
     </div>
@@ -1081,7 +1108,7 @@
     </div>
 
     <!-- Application Script -->
-    <script src="/static/app.js?v=20261124-instant-auth-sync" defer></script>
+    <script src="/static/app.js?v=20261209-resume-v2" defer></script>
 </body>
 
     <!-- Toast Container -->

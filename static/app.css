@@ -941,6 +941,36 @@
     color: var(--text-secondary);
     font-style: italic;
 }
+.resume-record-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.resume-record-card {
+    padding: 10px 12px;
+    border: 1px solid var(--border-highlight);
+    border-radius: var(--radius-sm, 8px);
+    background: rgba(255, 255, 255, 0.02);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.resume-record-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px 12px;
+}
+.resume-record-title {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+.resume-record-meta {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
 @media (max-width: 520px) {
     .resume-meta-grid {
         grid-template-columns: 1fr;

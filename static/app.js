@@ -102,23 +102,21 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         const resumeInput = document.getElementById('resume_file_input');
         const resumeFilenameEl = document.getElementById('resume_filename');
         const resumeStatusEl = document.getElementById('resume_status');
-        const resumeExtractedEl = document.getElementById('resume_extracted');
-        const resumeDetailsEl = document.getElementById('resume_extracted_details');
         const resumeAnalysisPanel = document.getElementById('resume_analysis_panel');
         let isResumeUploading = false;
 
-        function setMetaField(rowId, valId, value) {
-            const row = document.getElementById(rowId);
-            const valEl = document.getElementById(valId);
-            if (!row || !valEl) return;
+        function setTextField(elId, value, fallback = 'Not specified') {
+            const el = document.getElementById(elId);
+            if (!el) return;
             const hasValue = value !== undefined && value !== null && String(value).trim() !== '';
-            if (hasValue) {
-                valEl.textContent = String(value);
-                row.hidden = false;
-            } else {
-                valEl.textContent = '';
-                row.hidden = true;
-            }
+            el.textContent = hasValue ? String(value).trim() : fallback;
+        }
+
+        function cleanStringArray(items) {
+            if (!Array.isArray(items)) return [];
+            return items
+                .filter((s) => typeof s === 'string' && s.trim() !== '')
+                .map((s) => s.trim());
         }
 
         function renderSkillChips(containerId, emptyId, skills, chipClass) {
@@ -126,7 +124,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             const emptyEl = document.getElementById(emptyId);
             if (!container) return;
             container.textContent = '';
-            const list = Array.isArray(skills) ? skills.filter((s) => typeof s === 'string' && s.trim() !== '') : [];
+            const list = cleanStringArray(skills);
             if (list.length > 0) {
                 list.forEach((skill) => {
                     const chip = document.createElement('span');
@@ -140,62 +138,191 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             }
         }
 
-        function resetResumeResults() {
-            if (resumeExtractedEl) resumeExtractedEl.textContent = '';
-            if (resumeDetailsEl) {
-                resumeDetailsEl.hidden = true;
-                resumeDetailsEl.open = false;
+        function appendSubblockList(card, labelText, items, emptyText) {
+            const list = cleanStringArray(items);
+            const block = document.createElement('div');
+            block.className = 'resume-subblock';
+            const label = document.createElement('div');
+            label.className = 'resume-subblock-label';
+            label.textContent = labelText;
+            block.appendChild(label);
+            if (list.length > 0) {
+                const ul = document.createElement('ul');
+                ul.className = 'resume-evidence-list';
+                list.forEach((text) => {
+                    const li = document.createElement('li');
+                    li.textContent = text;
+                    ul.appendChild(li);
+                });
+                block.appendChild(ul);
+            } else {
+                const empty = document.createElement('p');
+                empty.className = 'resume-empty-note';
+                empty.textContent = emptyText;
+                block.appendChild(empty);
             }
+            card.appendChild(block);
+        }
+
+        function appendSubblockChips(card, labelText, items, emptyText, chipClass) {
+            const list = cleanStringArray(items);
+            const block = document.createElement('div');
+            block.className = 'resume-subblock';
+            const label = document.createElement('div');
+            label.className = 'resume-subblock-label';
+            label.textContent = labelText;
+            block.appendChild(label);
+            if (list.length > 0) {
+                const chips = document.createElement('div');
+                chips.className = 'resume-skill-chips';
+                list.forEach((val) => {
+                    const chip = document.createElement('span');
+                    chip.className = chipClass ? `resume-skill-chip ${chipClass}` : 'resume-skill-chip';
+                    chip.textContent = val;
+                    chips.appendChild(chip);
+                });
+                block.appendChild(chips);
+            } else {
+                const empty = document.createElement('p');
+                empty.className = 'resume-empty-note';
+                empty.textContent = emptyText;
+                block.appendChild(empty);
+            }
+            card.appendChild(block);
+        }
+
+        function resetResumeResults() {
             if (resumeAnalysisPanel) resumeAnalysisPanel.hidden = true;
         }
 
         function renderResumeAnalysis(data) {
             if (!resumeAnalysisPanel || !data || typeof data !== 'object') return;
-            const validationLabel = typeof data.validation_status === 'string' && data.validation_status.trim()
-                ? data.validation_status.trim().toUpperCase()
-                : '';
-            const fileTypeLabel = typeof data.file_type === 'string' && data.file_type.trim()
-                ? data.file_type.trim().toUpperCase()
-                : '';
-            const charCountLabel = typeof data.character_count === 'number' && Number.isFinite(data.character_count)
-                ? data.character_count.toLocaleString()
-                : '';
 
-            setMetaField('resume_meta_validation_row', 'resume_meta_validation', validationLabel);
-            setMetaField('resume_meta_filename_row', 'resume_meta_filename', data.filename);
-            setMetaField('resume_meta_filetype_row', 'resume_meta_filetype', fileTypeLabel);
-            setMetaField('resume_meta_charcount_row', 'resume_meta_charcount', charCountLabel);
-
-            setMetaField('resume_category_row', 'resume_candidate_category', data.candidate_category);
-            setMetaField(
-                'resume_graduation_year_row',
+            // A. Candidate Information
+            const validationLabel = typeof data.status === 'string' && data.status.trim()
+                ? data.status.trim().toUpperCase()
+                : 'UNKNOWN';
+            setTextField('resume_meta_validation', validationLabel);
+            setTextField('resume_candidate_category', data.candidate_category);
+            setTextField(
                 'resume_graduation_year',
-                typeof data.graduation_year === 'number' && Number.isFinite(data.graduation_year) ? data.graduation_year : null
+                typeof data.graduation_year === 'number' && Number.isFinite(data.graduation_year)
+                    ? data.graduation_year
+                    : null
             );
+            setTextField('resume_target_role', data.target_role);
 
-            const evidenceListEl = document.getElementById('resume_experience_evidence');
-            const evidenceEmptyEl = document.getElementById('resume_experience_empty');
-            if (evidenceListEl) {
-                evidenceListEl.textContent = '';
-                const evidence = Array.isArray(data.experience_evidence)
-                    ? data.experience_evidence.filter((item) => typeof item === 'string' && item.trim() !== '')
+            // B. Skills
+            const skills = data.skills && typeof data.skills === 'object' ? data.skills : {};
+            renderSkillChips('resume_skills_languages', 'resume_skills_languages_empty', skills.programming_languages, '');
+            renderSkillChips('resume_skills_frameworks', 'resume_skills_frameworks_empty', skills.frameworks, '');
+            renderSkillChips('resume_skills_tools', 'resume_skills_tools_empty', skills.tools_and_libraries, '');
+            renderSkillChips('resume_skills_concepts', 'resume_skills_concepts_empty', skills.concepts, '');
+
+            // C. Experience
+            const expListEl = document.getElementById('resume_experience_list');
+            const expEmptyEl = document.getElementById('resume_experience_empty');
+            if (expListEl) {
+                expListEl.textContent = '';
+                const experiences = Array.isArray(data.experience)
+                    ? data.experience.filter((item) => item && typeof item === 'object')
                     : [];
-                if (evidence.length > 0) {
-                    evidence.forEach((item) => {
-                        const li = document.createElement('li');
-                        li.textContent = item;
-                        evidenceListEl.appendChild(li);
+                if (experiences.length > 0) {
+                    experiences.forEach((item) => {
+                        const card = document.createElement('div');
+                        card.className = 'resume-record-card';
+
+                        const header = document.createElement('div');
+                        header.className = 'resume-record-header';
+                        const title = document.createElement('span');
+                        title.className = 'resume-record-title';
+                        const role = typeof item.role === 'string' && item.role.trim() ? item.role.trim() : 'Role not specified';
+                        const company = typeof item.company === 'string' && item.company.trim() ? item.company.trim() : 'Company not specified';
+                        title.textContent = `${role} — ${company}`;
+                        const meta = document.createElement('span');
+                        meta.className = 'resume-record-meta';
+                        meta.textContent = typeof item.duration === 'string' && item.duration.trim() ? item.duration.trim() : 'Duration not specified';
+                        header.appendChild(title);
+                        header.appendChild(meta);
+                        card.appendChild(header);
+
+                        appendSubblockList(card, 'Responsibilities', item.responsibilities, 'No responsibilities listed.');
+                        appendSubblockChips(card, 'Technologies', item.technologies, 'No technologies listed.', '');
+                        appendSubblockList(card, 'Metrics', item.metrics, 'No metrics reported.');
+                        expListEl.appendChild(card);
                     });
-                    evidenceListEl.hidden = false;
-                    if (evidenceEmptyEl) evidenceEmptyEl.hidden = true;
+                    expListEl.hidden = false;
+                    if (expEmptyEl) expEmptyEl.hidden = true;
                 } else {
-                    evidenceListEl.hidden = true;
-                    if (evidenceEmptyEl) evidenceEmptyEl.hidden = false;
+                    expListEl.hidden = true;
+                    if (expEmptyEl) expEmptyEl.hidden = false;
                 }
             }
 
-            renderSkillChips('resume_direct_skills', 'resume_direct_skills_empty', data.direct_skills, '');
-            renderSkillChips('resume_project_skills', 'resume_project_skills_empty', data.project_skills, 'resume-skill-chip--project');
+            // D. Projects
+            const projListEl = document.getElementById('resume_projects_list');
+            const projEmptyEl = document.getElementById('resume_projects_empty');
+            if (projListEl) {
+                projListEl.textContent = '';
+                const projects = Array.isArray(data.projects)
+                    ? data.projects.filter((item) => item && typeof item === 'object')
+                    : [];
+                if (projects.length > 0) {
+                    projects.forEach((item) => {
+                        const card = document.createElement('div');
+                        card.className = 'resume-record-card';
+
+                        const header = document.createElement('div');
+                        header.className = 'resume-record-header';
+                        const title = document.createElement('span');
+                        title.className = 'resume-record-title';
+                        title.textContent = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'Untitled Project';
+                        const meta = document.createElement('span');
+                        meta.className = 'resume-record-meta';
+                        meta.textContent = typeof item.domain === 'string' && item.domain.trim() ? item.domain.trim() : 'Domain not specified';
+                        header.appendChild(title);
+                        header.appendChild(meta);
+                        card.appendChild(header);
+
+                        appendSubblockChips(card, 'Technologies', item.technologies, 'No technologies listed.', 'resume-skill-chip--project');
+                        appendSubblockList(card, 'Contributions', item.contributions, 'No contributions listed.');
+                        appendSubblockList(card, 'Metrics', item.metrics, 'No metrics reported.');
+                        projListEl.appendChild(card);
+                    });
+                    projListEl.hidden = false;
+                    if (projEmptyEl) projEmptyEl.hidden = true;
+                } else {
+                    projListEl.hidden = true;
+                    if (projEmptyEl) projEmptyEl.hidden = false;
+                }
+            }
+
+            // E. Achievements
+            const achListEl = document.getElementById('resume_achievements_list');
+            const achEmptyEl = document.getElementById('resume_achievements_empty');
+            if (achListEl) {
+                achListEl.textContent = '';
+                const achievements = cleanStringArray(data.achievements);
+                if (achievements.length > 0) {
+                    achievements.forEach((ach) => {
+                        const li = document.createElement('li');
+                        li.textContent = ach;
+                        achListEl.appendChild(li);
+                    });
+                    achListEl.hidden = false;
+                    if (achEmptyEl) achEmptyEl.hidden = true;
+                } else {
+                    achListEl.hidden = true;
+                    if (achEmptyEl) achEmptyEl.hidden = false;
+                }
+            }
+
+            // F. Interview Context
+            const ctx = data.interview_context && typeof data.interview_context === 'object' ? data.interview_context : {};
+            setTextField('resume_ctx_experience_level', ctx.experience_level);
+            renderSkillChips('resume_ctx_primary_domains', 'resume_ctx_primary_domains_empty', ctx.primary_domains, '');
+            renderSkillChips('resume_ctx_strongest_skills', 'resume_ctx_strongest_skills_empty', ctx.strongest_skills, '');
+            renderSkillChips('resume_ctx_interview_focus', 'resume_ctx_interview_focus_empty', ctx.interview_focus, 'resume-skill-chip--project');
 
             resumeAnalysisPanel.hidden = false;
         }
@@ -243,26 +370,32 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     });
                     let data = null;
                     try { data = await res.json(); } catch (_) {}
-                    if (res.ok && data && typeof data === 'object') {
-                        const txt = typeof data.extracted_text === 'string' ? data.extracted_text : '';
-                        const charCount = typeof data.character_count === 'number' && Number.isFinite(data.character_count)
-                            ? data.character_count
-                            : txt.length;
-                        if (resumeStatusEl) {
-                            resumeStatusEl.textContent = `Resume analyzed successfully (${charCount.toLocaleString()} characters).`;
-                            resumeStatusEl.classList.add('is-success');
-                        }
-                        renderResumeAnalysis(data);
-                        if (txt && resumeExtractedEl && resumeDetailsEl) {
-                            resumeExtractedEl.textContent = txt;
-                            resumeDetailsEl.hidden = false;
-                        }
-                    } else {
+                    if (!res.ok) {
                         const errMsg = (data && data.detail) ? data.detail : `Error ${res.status}`;
                         if (resumeStatusEl) {
                             resumeStatusEl.textContent = `Upload failed: ${errMsg}`;
                             resumeStatusEl.classList.add('is-error');
                         }
+                    } else if (!data || typeof data !== 'object' || typeof data.status !== 'string') {
+                        if (resumeStatusEl) {
+                            resumeStatusEl.textContent = 'Invalid response from resume analysis service.';
+                            resumeStatusEl.classList.add('is-error');
+                        }
+                    } else {
+                        const statusVal = data.status.trim().toLowerCase();
+                        if (resumeStatusEl) {
+                            if (statusVal === 'invalid') {
+                                resumeStatusEl.textContent = 'Resume validation failed: uploaded document is not a valid resume.';
+                                resumeStatusEl.classList.add('is-error');
+                            } else if (statusVal === 'needs_review') {
+                                resumeStatusEl.textContent = 'Resume analyzed (needs review).';
+                                resumeStatusEl.classList.add('is-success');
+                            } else {
+                                resumeStatusEl.textContent = 'Resume analyzed successfully.';
+                                resumeStatusEl.classList.add('is-success');
+                            }
+                        }
+                        renderResumeAnalysis(data);
                     }
                 } catch (e) {
                     if (resumeStatusEl) {
