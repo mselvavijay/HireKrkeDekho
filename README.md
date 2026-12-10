@@ -9,7 +9,7 @@
   [![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg?logo=python&logoColor=white)](https://www.python.org/)
   [![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
   [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase-336791.svg?logo=postgresql&logoColor=white)](https://supabase.com/)
-  [![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black.svg?logo=vercel&logoColor=white)](https://hirekrkedekho.vercel.app)
+  [![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black.svg?logo=vercel&logoColor=white)](https://www.hirekrkedekho.in)
   [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
   [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
@@ -20,7 +20,7 @@
   </p>
 
   <p align="center">
-    <a href="https://hirekrkedekho.vercel.app"><b>🌐 Live Platform</b></a> •
+    <a href="https://www.hirekrkedekho.in"><b>🌐 Live Platform</b></a> •
     <a href="#features"><b>✨ Features</b></a> •
     <a href="#tech-stack"><b>🛠 Tech Stack</b></a> •
     <a href="#architecture"><b>📐 Architecture</b></a> •
@@ -153,8 +153,8 @@ HireKrkeDekho/
 ### 1. Prerequisites
 - **Python 3.11+** installed ([python.org](https://www.python.org/downloads/))
 - **Git** installed ([git-scm.com](https://git-scm.com/))
-- A free **Supabase** or PostgreSQL instance
-- (Optional) Free API keys for **Groq** and **Google OAuth**
+- **Groq API Key** (`GROQ_API_KEY`) for `/consultation` (no daily LLM quota limit in local dev)
+- *(Optional)* `DATABASE_URL` (PostgreSQL/Supabase) — leave empty locally to auto-create SQLite `./career_bot.db` (if you hit a 500 after schema changes, delete `./career_bot.db` and restart `uvicorn`)
 
 ### 2. Clone the Repository
 ```bash

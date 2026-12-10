@@ -62,7 +62,8 @@ def init_db():
     """
     auto_create = os.getenv("AUTO_CREATE_TABLES", "").strip() == "1"
     raw_db_url = os.getenv("DATABASE_URL", "")
-    is_local = (raw_db_url.startswith("sqlite://") or
+    is_local = (not raw_db_url or
+                raw_db_url.startswith("sqlite://") or
                 "localhost" in raw_db_url.lower() or
                 "127.0.0.1" in raw_db_url.lower())
 

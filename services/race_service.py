@@ -111,13 +111,35 @@ async def create_daily_quiz(db: Session, day: str) -> RaceDailyQuiz | None:
 
     avoid_hashes = _recent_question_hashes(db, HASH_WINDOW_DAYS)
 
+    # Collect previously asked questions for this same theme so next time it's fresh
+    prev_quizzes = (
+        db.query(RaceDailyQuiz)
+        .filter(RaceDailyQuiz.theme == theme, RaceDailyQuiz.contest_date != day)
+        .order_by(RaceDailyQuiz.contest_date.desc())
+        .limit(3)
+        .all()
+    )
+    prev_questions: list[str] = []
+    for pq in prev_quizzes:
+        try:
+            for item in json.loads(pq.questions_json or "[]"):
+                if isinstance(item, dict) and item.get("question"):
+                    prev_questions.append(item["question"].strip())
+        except Exception:
+            pass
+    avoid_block = ""
+    if prev_questions:
+        avoid_list = "\n".join(f"- {q}" for q in prev_questions[:40])
+        avoid_block = f"\n- Do NOT repeat or rephrase any of these previously asked questions:\n{avoid_list}"
+
     try:
-        prompt = f"""Create 20 easy multiple-choice quiz questions on {theme} for a daily tech contest.
+        prompt = f"""Create 20 easy multiple-choice quiz questions on {theme} for a daily tech contest (date: {day}).
+Focus on fresh, varied subtopics and practical scenarios.
 Return JSON {{\"questions\":[{{\"question\":\"...\",\"options\":[\"...\",\"...\",\"...\",\"...\"],\"answer_index\":N}}]}}.
 Rules:
 - Exactly four options per question.
 - answer_index is the zero-based index (0,1,2, or 3) of the CORRECT option — vary it across questions, do NOT default every answer to 0.
-- No ambiguous or trick questions."""
+- No ambiguous or trick questions.{avoid_block}"""
         generated = (await _groq_json([{"role": "user", "content": prompt}])).get("questions", [])
         verifier_prompt = 'Solve these questions independently. Return JSON {"answers":[0,...]}; one zero-based answer index per question only.\n' + json.dumps(generated)
         verified = (await _groq_json([{"role": "user", "content": verifier_prompt}])).get("answers", [])

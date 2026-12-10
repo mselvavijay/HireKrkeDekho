@@ -9,7 +9,7 @@ load_dotenv()
 
 from pathlib import Path
 from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import HTMLResponse, Response, JSONResponse
+from fastapi.responses import HTMLResponse, Response, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from database import engine, Base, init_db
@@ -27,6 +27,9 @@ except Exception as e:
     print(f"Database initialization notice: {e}")
 
 app = FastAPI(title="CareerBot AI - Executive Talent & Career Intelligence")
+# Guard against Vercel _vendor/fastapi _native_telemetry TypeError with opentelemetry
+if hasattr(app, "_native_telemetry"):
+    app._native_telemetry = None
 
 # 1. CORS Middleware - restrict to production domain and local development
 ALLOWED_ORIGINS = [
@@ -58,6 +61,12 @@ RATE_LIMITS = {
 
 @app.middleware("http")
 async def security_and_ratelimit_middleware(request: Request, call_next):
+    if request.headers.get("host", "").split(":")[0].lower() == "hirekrkedekho.in":
+        target = f"https://www.hirekrkedekho.in{request.url.path}"
+        if request.url.query:
+            target += f"?{request.url.query}"
+        return RedirectResponse(target, status_code=301)
+
     client_ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "unknown").split(",")[0].strip()
     path = request.url.path
 
@@ -130,6 +139,9 @@ def careers_page():
 
 @app.get("/consultation", response_class=HTMLResponse)
 def consultation():
+    path = TEMPLATES_DIR / "consultation.html"
+    if path.exists():
+        return HTMLResponse(content=path.read_text(encoding="utf-8"), status_code=200)
     if INDEX_HTML_PATH.exists():
         return HTMLResponse(content=INDEX_HTML_PATH.read_text(encoding="utf-8"), status_code=200)
     return HTMLResponse(content="<h1>CareerBot consultation is unavailable</h1>", status_code=404)
