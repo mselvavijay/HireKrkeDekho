@@ -134,6 +134,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
         // Resume upload handler with UI feedback
         const resumeBtn = document.getElementById('resume_upload_btn');
+        
         const resumeInput = document.getElementById('resume_file_input');
         const resumeFilenameEl = document.getElementById('resume_filename');
         const resumeStatusEl = document.getElementById('resume_status');
@@ -191,8 +192,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             const fileTypeLabel = fileName.includes('.')
                 ? fileName.split('.').pop().toUpperCase()
                 : '';
-            const validationLabel = typeof data.validation_status === 'string' && data.validation_status.trim()
-                ? data.validation_status.trim().toUpperCase()
+            const validationLabel = typeof data.status === 'string' && data.status.trim()
+                ? data.status.trim().toUpperCase()
                 : '';
 
             setMetaField('resume_meta_validation_row', 'resume_meta_validation', validationLabel);
@@ -211,8 +212,17 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             const evidenceEmptyEl = document.getElementById('resume_experience_empty');
             if (evidenceListEl) {
                 evidenceListEl.textContent = '';
-                const evidence = Array.isArray(data.experience_evidence)
-                    ? data.experience_evidence.filter((item) => typeof item === 'string' && item.trim() !== '')
+                const evidence = Array.isArray(data.experience)
+                    ? data.experience.flatMap((item) => {
+                        if (!item || typeof item !== 'object') return [];
+                        const heading = [item.role, item.company, item.duration]
+                            .filter((value) => typeof value === 'string' && value.trim() !== '')
+                            .join(' | ');
+                        const responsibilities = Array.isArray(item.responsibilities)
+                            ? item.responsibilities.filter((value) => typeof value === 'string' && value.trim() !== '')
+                            : [];
+                        return [heading, ...responsibilities].filter((value) => value !== '');
+                    })
                     : [];
                 if (evidence.length > 0) {
                     evidence.forEach((item) => {
@@ -228,7 +238,10 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 }
             }
 
-            const topSkills = Array.isArray(data.top_skills) ? data.top_skills.slice(0, 5) : [];
+            const topSkills = data.interview_context
+                && Array.isArray(data.interview_context.strongest_skills)
+                ? data.interview_context.strongest_skills.slice(0, 5)
+                : [];
             renderSkillChips('resume_top_skills', 'resume_top_skills_empty', topSkills, '');
 
             resumeAnalysisPanel.hidden = false;
@@ -477,7 +490,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         }
 
         function renderUserAccountBadge(user) {
-            document.getElementById('btn_login_trigger').style.display = 'none';
+            const loginTrigger = document.getElementById('btn_login_trigger');
+            if (loginTrigger) loginTrigger.style.display = 'none';
             const googleBtn = document.getElementById('google_btn_container');
             if (googleBtn) googleBtn.style.display = 'none';
 
@@ -566,8 +580,11 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             if (ctxSkills) ctxSkills.textContent = '[Not set]';
 
             // Restore the branded login entry point.
-            document.getElementById('btn_login_trigger').style.display = 'inline-flex';
-            document.getElementById('user_account_badge').style.display = 'none';
+            const loginTrigger = document.getElementById('btn_login_trigger');
+            if (loginTrigger) loginTrigger.style.display = 'inline-flex';
+
+            const accountBadge = document.getElementById('user_account_badge');
+            if (accountBadge) accountBadge.style.display = 'none';
 
             // Clear inputs
             document.getElementById('prof_name').value = '';

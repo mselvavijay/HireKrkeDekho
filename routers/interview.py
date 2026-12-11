@@ -7,24 +7,6 @@ router = APIRouter()
 MAX_SIZE = 5 * 1024 * 1024
 
 
-def unique_list(*lists):
-    """Merge lists while preserving order and removing duplicates."""
-    result = []
-    seen = set()
-
-    for items in lists:
-        for item in items or []:
-            if isinstance(item, str) and item.strip():
-                value = item.strip()
-                key = value.lower()
-
-                if key not in seen:
-                    seen.add(key)
-                    result.append(value)
-
-    return result
-
-
 @router.post("/interview/upload-resume", response_class=JSONResponse)
 async def upload_resume(file: UploadFile = File(...)):
 
@@ -108,49 +90,7 @@ async def upload_resume(file: UploadFile = File(...)):
             detail="An unexpected error occurred while processing the upload."
         )
 
-    # Transform extracted projects into the required structure
-    formatted_projects = []
-
-    for project in analysis.get("projects", []):
-
-        technologies = unique_list(
-            project.get("technologies", []),
-            project.get("models_or_algorithms", [])
-        )
-
-        formatted_projects.append({
-            "project_name": project.get("project_name", ""),
-            "domain": project.get("domain", ""),
-            "technologies": technologies,
-            "key_contributions": unique_list(
-                project.get("features_or_contributions", [])
-            ),
-            "reported_metrics": unique_list(
-                project.get("reported_results", [])
-            )
-        })
-
-    # Select exactly five core skills when available
-    core_skills = unique_list(
-        analysis.get("core_skills", []),
-        analysis.get("top_skills", [])
-    )[:5]
-
-    # Final response
-    result = {
-        "status": analysis.get("validation_status", "valid"),
-        "use_fallback": analysis.get("extraction_source") == "fallback",
-        "candidate_category": analysis.get("candidate_category"),
-        "graduation_year": analysis.get("graduation_year"),
-        "core_skills": core_skills,
-        "experience": analysis.get("experience_evidence", []),
-        "projects": formatted_projects,
-        "achievements": analysis.get("achievements", [])
-    }
-
-    return result
-
-
+    return analysis
 
 
 

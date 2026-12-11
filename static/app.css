@@ -6219,3 +6219,81 @@
                 max-width: 100% !important;
             }
         }
+        /* Resume upload section */
+        .resume-upload-section {
+            width: min(100%, 700px);
+            margin: 28px auto 35px;
+            padding: 24px;
+            background: #101827;
+            border: 1px solid #263449;
+            border-radius: 14px;
+            color: #f8fafc;
+        }
+
+        .resume-upload-section h3 {
+            margin: 0 0 8px;
+            font-size: 19px;
+            color: #f8fafc;
+        }
+
+        .resume-upload-section p {
+            color: #94a3b8;
+            font-size: 14px;
+        }
+
+        .resume-upload-controls {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 16px;
+        }
+
+        .resume-upload-controls input[type="file"] {
+            max-width: 100%;
+            color: #cbd5e1;
+            font-size: 13px;
+        }
+
+        .resume-upload-controls button {
+            padding: 10px 18px;
+            border: none;
+            border-radius: 8px;
+            background: #2563eb;
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .resume-upload-controls button:hover {
+            background: #1d4ed8;
+        }
+
+        #resume_filename {
+            color: #cbd5e1;
+            font-size: 13px;
+        }
+
+        .resume-status {
+            margin-top: 12px;
+        }
+
+        #resume_analysis_panel {
+            margin-top: 18px;
+        }
+
+        #resume_extracted_details {
+            color: #e2e8f0;
+        }
+
+        #resume_extracted {
+            max-height: 450px;
+            overflow: auto;
+            padding: 16px;
+            border-radius: 8px;
+            background: #080e19;
+            color: #a7f3d0;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            font-size: 12px;
+        }

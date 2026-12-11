@@ -198,6 +198,38 @@
                                 </button>
                             </div>
                         </div>
+                        <div class="resume-upload-section" id="resume_upload_section">
+
+                <h3>Upload your resume</h3>
+                <p>Upload your PDF, DOCX, or TXT resume to extract your skills, experience, and projects.</p>
+
+                <div class="resume-upload-controls">
+                    <input
+                        type="file"
+                        id="resume_file_input"
+                        accept=".pdf,.docx,.txt"
+                    >
+
+                    <span id="resume_filename">No file selected</span>
+
+                    <button type="button" id="resume_upload_btn">
+                        Upload Resume
+                    </button>
+                </div>
+
+                <p id="resume_status" class="resume-status" role="status" aria-live="polite"></p>
+
+                <!-- Extracted JSON response -->
+                <div id="resume_analysis_panel" hidden>
+                    <details id="resume_extracted_details" open>
+                        <summary>View extracted resume JSON</summary>
+                        <pre id="resume_extracted"></pre>
+                    </details>
+                </div>
+
+            </div>
+
+
 
                         <!-- Messages Stream (Thread) -->
                         <div class="messages-container" id="messages_stream"></div>
