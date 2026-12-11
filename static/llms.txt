@@ -1,6 +1,6 @@
 # HireKrkeDekho
 
-> HireKrkeDekho is an AI-powered engineering career advisory, technical benchmarking, and daily coding contest platform designed for software engineers, developers, and tech professionals in India.
+> HireKrkeDekho (Hire Karke Dekho) is an AI-powered engineering career advisory, technical benchmarking, and daily coding contest platform designed for software engineers, developers, and tech professionals in India. Founded by [M Selvavijay](https://www.linkedin.com/in/m-selvavijay-79a92925a).
 
 ## Key Links
 - [Home & Platform Overview](https://hirekrkedekho.in/): Next-generation AI career roadmap engine and daily technical benchmarking contest.

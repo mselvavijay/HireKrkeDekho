@@ -23,6 +23,9 @@ except Exception as e:
     print(f"Database initialization notice: {e}")
 
 app = FastAPI(title="CareerBot AI - Executive Talent & Career Intelligence")
+# Guard against Vercel _vendor/fastapi _native_telemetry TypeError with opentelemetry
+if hasattr(app, "_native_telemetry"):
+    app._native_telemetry = None
 
 # 1. CORS Middleware - restrict to production domain and local development
 ALLOWED_ORIGINS = [
@@ -131,6 +134,9 @@ def careers_page():
 
 @app.get("/consultation", response_class=HTMLResponse)
 def consultation():
+    path = TEMPLATES_DIR / "consultation.html"
+    if path.exists():
+        return HTMLResponse(content=path.read_text(encoding="utf-8"), status_code=200)
     if INDEX_HTML_PATH.exists():
         return HTMLResponse(content=INDEX_HTML_PATH.read_text(encoding="utf-8"), status_code=200)
     return HTMLResponse(content="<h1>CareerBot consultation is unavailable</h1>", status_code=404)
