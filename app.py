@@ -31,8 +31,6 @@ if hasattr(app, "_native_telemetry"):
 ALLOWED_ORIGINS = [
     "https://hirekrkedekho.in",
     "https://www.hirekrkedekho.in",
-    "https://hirekrkedekho.vercel.app",
-    "https://hirekrkedekho.com",
     "http://localhost:8000",
     "http://127.0.0.1:8000"
 ]
@@ -57,7 +55,8 @@ RATE_LIMITS = {
 
 @app.middleware("http")
 async def security_and_ratelimit_middleware(request: Request, call_next):
-    if request.headers.get("host", "").split(":")[0].lower() == "hirekrkedekho.in":
+    host = request.headers.get("host", "").split(":")[0].lower()
+    if host in {"hirekrkedekho.in", "hirekrkedekho.com", "www.hirekrkedekho.com", "hirekrkedekho.vercel.app"}:
         target = f"https://www.hirekrkedekho.in{request.url.path}"
         if request.url.query:
             target += f"?{request.url.query}"
