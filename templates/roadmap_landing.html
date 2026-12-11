@@ -1,16 +1,47 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-B4EVP69B7J"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-B4EVP69B7J');
+    </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="description" content="{{ page.meta_desc }}">
-    <link rel="canonical" href="https://hirekrkedekho.in/roadmap/{{ slug }}" />
+    <link rel="canonical" href="https://www.hirekrkedekho.in/roadmap/{{ slug }}" />
     <meta property="og:type" content="article" />
-    <meta property="og:url" content="https://hirekrkedekho.in/roadmap/{{ slug }}" />
+    <meta property="og:url" content="https://www.hirekrkedekho.in/roadmap/{{ slug }}" />
     <meta property="og:title" content="{{ page.title }}" />
     <meta property="og:description" content="{{ page.meta_desc }}" />
-    <meta property="og:image" content="https://hirekrkedekho.in/static/og-image.png" />
+    <meta property="og:image" content="https://www.hirekrkedekho.in/static/og-image.png" />
     <title>{{ page.title }} | HireKrkeDekho</title>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebPage",
+          "@id": "https://www.hirekrkedekho.in/roadmap/{{ slug }}#webpage",
+          "url": "https://www.hirekrkedekho.in/roadmap/{{ slug }}",
+          "name": "{{ page.title }} | HireKrkeDekho",
+          "isPartOf": { "@id": "https://www.hirekrkedekho.in/#website" },
+          "about": { "@id": "https://www.hirekrkedekho.in/#organization" },
+          "description": "{{ page.meta_desc }}"
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.hirekrkedekho.in/" },
+            { "@type": "ListItem", "position": 2, "name": "Roadmaps", "item": "https://www.hirekrkedekho.in/#how_it_works" },
+            { "@type": "ListItem", "position": 3, "name": "{{ page.track_name }}", "item": "https://www.hirekrkedekho.in/roadmap/{{ slug }}" }
+          ]
+        }
+      ]
+    }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
@@ -169,6 +200,13 @@
             box-shadow: 0 14px 36px rgba(31, 107, 255, 0.65);
         }
     </style>
+    <!-- Vercel Web Analytics -->
+    <script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
+    <!-- Vercel Speed Insights -->
+    <script>
+        window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
+    </script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
 </head>
 <body>
     <header class="site-header">

@@ -35,6 +35,15 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             // Upper nav sliding pill indicator
             const navEl = document.getElementById('site_nav_links');
             const indicator = navEl?.querySelector('.nav-pill-indicator');
+            const headerEl = document.querySelector('.site-header');
+            const lockableNavTargets = new Set(['#how_it_works', '#ai_race']);
+            const clearNavLock = () => {
+                sessionStorage.removeItem('hkd_nav_locked');
+                headerEl?.classList.remove('nav-locked');
+            };
+            const releaseNavLockOnManualScroll = () => {
+                if (headerEl?.classList.contains('nav-locked')) clearNavLock();
+            };
             const moveNavPill = (el) => {
                 if (!indicator || !el) return;
                 indicator.style.width = el.offsetWidth + 'px';
@@ -42,6 +51,17 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             };
             if (navEl && indicator) {
                 const pills = navEl.querySelectorAll('.tabs-pill');
+                if (window.location.pathname === '/' && !window.location.hash) {
+                    sessionStorage.setItem('hkd_active_nav', '/');
+                }
+                const savedHref = sessionStorage.getItem('hkd_active_nav');
+                const savedPill = [...pills].find(link => link.getAttribute('href') === savedHref);
+                if (savedPill) {
+                    pills.forEach(link => link.classList.toggle('active', link === savedPill));
+                }
+                if (sessionStorage.getItem('hkd_nav_locked') === '1' && lockableNavTargets.has(window.location.hash)) {
+                    headerEl?.classList.add('nav-locked');
+                }
                 const getActive = () => navEl.querySelector('.tabs-pill.active') || pills[0];
                 requestAnimationFrame(() => moveNavPill(getActive()));
                 window.addEventListener('load', () => moveNavPill(getActive()));
@@ -51,6 +71,14 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     link.addEventListener('click', () => {
                         pills.forEach(l => l.classList.remove('active'));
                         link.classList.add('active');
+                        const href = link.getAttribute('href');
+                        sessionStorage.setItem('hkd_active_nav', href);
+                        if (lockableNavTargets.has(href)) {
+                            sessionStorage.setItem('hkd_nav_locked', '1');
+                            headerEl?.classList.add('nav-locked');
+                        } else {
+                            clearNavLock();
+                        }
                         moveNavPill(link);
                     });
                 });
@@ -59,6 +87,13 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     if (!navEl.contains(e.relatedTarget)) moveNavPill(getActive());
                 });
                 window.addEventListener('resize', () => moveNavPill(getActive()));
+                window.addEventListener('wheel', releaseNavLockOnManualScroll, { passive: true });
+                window.addEventListener('touchstart', releaseNavLockOnManualScroll, { passive: true });
+                window.addEventListener('keydown', (event) => {
+                    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(event.key)) {
+                        releaseNavLockOnManualScroll();
+                    }
+                });
             }
 
             // Scroll-shrink header
@@ -486,7 +521,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 theme: 'outline',
                 size: 'large',
                 text: 'continue_with',
-                shape: 'pill'
+                shape: 'pill',
+                width: Math.max(180, Math.min(250, Math.floor(slot.getBoundingClientRect().width)))
             });
             _googleButtonRendered = true;
         }
@@ -934,20 +970,44 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
         let raceQuestions = [], raceTimer = null, raceSubmissionQueue = Promise.resolve(), raceAnsweredMap = {}, raceFinished = false;
         const raceHeaders = () => ({ 'Content-Type': 'application/json', 'Authorization': `Bearer ${currentUserToken || ''}` });
+        const simulatedLeaderboard = [
+            ['Aarav Sharma', 14], ['Priya Nair', 13], ['Rohan Mehta', 12], ['Ananya Iyer', 12], ['Kavya Singh', 11], ['Vikram Rao', 10]
+        ];
+        function renderMovingLeaderboard() {
+            const rows = document.getElementById('moving_leaderboard_rows');
+            if (!rows) return;
+            rows.innerHTML = simulatedLeaderboard.slice(0, 6).map(([name, score], index) => `<div class="moving-leaderboard-row" style="animation-delay:${index * 55}ms"><b>#${index + 1}</b><span>${name}</span><em>${score}/15</em></div>`).join('');
+        }
+        renderMovingLeaderboard();
+        function enterContestWithWhoosh(btn) {
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                openRaceModal();
+                return;
+            }
+            const corners = ['tl', 'tr', 'bl', 'br'].map((pos) => {
+                const el = document.createElement('div');
+                el.className = `contest-whoosh-corner contest-whoosh-${pos}`;
+                document.body.appendChild(el);
+                return el;
+            });
+            setTimeout(() => {
+                corners.forEach((el) => el.remove());
+                openRaceModal();
+            }, 320);
+        }
         async function loadRaceStatus() {
             if (!currentUserToken) return;
             try {
                 const r = await fetch('/race/today', {headers: raceHeaders()});
                 const data = await r.json();
                 if (!r.ok) return;
+                window._raceLastTopic = data.theme || 'Daily Contest';
                 const label = document.getElementById('race_seat_status');
-                if (label) label.textContent = `${data.theme} · ${data.question_count} questions · ${data.seconds_per_question}s each`;
+                if (label) label.textContent = `Topic: ${data.theme || "Today's Challenge"}`;
                 const inlineTopic = document.getElementById('race_modal_topic_inline');
                 if (inlineTopic) inlineTopic.textContent = data.theme || 'Technical Challenge';
                 const topicName = document.getElementById('race_modal_topic_name');
                 if (topicName) topicName.textContent = data.theme || 'Core Engineering';
-                const meta = document.getElementById('race_modal_meta');
-                if (meta) meta.textContent = `${data.question_count} rapid-fire questions · ${data.seconds_per_question}s each · accuracy first`;
                 if (data.attempt_status === 'completed') {
                     const intro = document.getElementById('race_intro');
                     const play = document.getElementById('race_play');
@@ -956,7 +1016,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     const startBtn = document.getElementById('race_start_btn');
                     const entryBtn = document.getElementById('race_entry_btn');
                     const entryLabel = document.getElementById('race_entry_btn_label');
-                    if (entryLabel) entryLabel.textContent = 'View My Rank';
+                    const standingsBtn = document.querySelector('.btn-race-standings');
+                    if (entryLabel) entryLabel.textContent = "View today's leaderboard";
                     if (entryBtn) {
                         entryBtn.classList.remove('cta-shimmer');
                         entryBtn.onclick = () => {
@@ -964,10 +1025,24 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                             window.open('/race/leaderboard/page', '_blank', 'noopener,noreferrer');
                         };
                     }
+                    if (standingsBtn) {
+                        standingsBtn.hidden = false;
+                        standingsBtn.href = '#';
+                        standingsBtn.removeAttribute('target');
+                        standingsBtn.removeAttribute('rel');
+                        standingsBtn.setAttribute('aria-label', 'Challenge a Friend');
+                        standingsBtn.onclick = (e) => {
+                            e.preventDefault();
+                            trackRaceEvent('challenge_friend_clicked', { completed: true });
+                            shareRaceResult();
+                        };
+                        const span = standingsBtn.querySelector('span');
+                        if (span) span.textContent = 'Challenge a Friend';
+                    }
                     if (intro) intro.hidden = true;
                     if (play) play.hidden = true;
                     if (complete) complete.hidden = false;
-                    if (completeText) completeText.textContent = "You've already completed today's contest. View your rank or come back tomorrow for the next contest!";
+                    if (completeText) completeText.innerHTML = "You've already completed today's contest.<br>View your rank or come back tomorrow for the next contest!";
                     if (startBtn) { startBtn.disabled = true; startBtn.textContent = "Contest Completed Today"; }
                 }
             } catch (e) { console.error('Unable to load race status', e); }
@@ -1016,8 +1091,10 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     if (mine && mine.attempted && completeText) {
                         const secs = Math.round((mine.total_time_ms || 0) / 1000);
                         window._raceLastScore = mine.score;
+                        window._raceLastTime = secs;
+                        window._raceLastTopic = mine.theme || window._raceLastTopic || 'Daily Contest';
                         completeText.textContent = mine.rank
-                            ? `🏆 Rank #${mine.rank} — ${mine.score}/15 in ${secs}s! Challenge a friend to beat your score.`
+                            ? `🏆 Rank #${mine.rank} — ${mine.score}/15 in ${secs}s.`
                             : `Saved: ${mine.score}/15 in ${secs}s. Ranking update is pending — check the leaderboard shortly.`;
                         trackRaceEvent('rank_revealed', { rank: mine.rank, score: mine.score });
                     }
@@ -1026,13 +1103,17 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             loadRaceStatus();
         }
 
-        function shareRaceResultWA() {
+        function shareRaceResult() {
             const score = typeof window._raceLastScore === 'number' ? window._raceLastScore : '?';
-            const leaderboardUrl = 'https://hirekrkedekho.in/race/leaderboard/page';
-            const text = encodeURIComponent(
-                `🏆 I scored ${score}/15 on HireKrkeDekho's Daily Tech Race!\nCan you beat me? 👇\n${leaderboardUrl}`
-            );
-            window.open('https://wa.me/?text=' + text, '_blank');
+            const time = typeof window._raceLastTime === 'number' ? ` in ${window._raceLastTime}s` : '';
+            const topic = window._raceLastTopic || 'Daily Contest';
+            const url = 'https://hirekrkedekho.in/#ai_race';
+            const text = `🏆 I scored ${score}/15${time} in HireKrkeDekho's ${topic} contest. Can you beat me?`;
+            if (navigator.share) {
+                navigator.share({ title: 'HireKrkeDekho Daily Contest', text, url }).catch(() => {});
+                return;
+            }
+            window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, '_blank');
         }
 
         async function startRaceAttempt() {
@@ -1670,6 +1751,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         }
 
         function _buildLimitBanner() {
+            if (['localhost', '127.0.0.1'].includes(window.location.hostname)) return '';
             return `<div class="daily-limit-banner">
                 <span class="limit-emoji">🌙</span>
                 <div class="limit-text">
