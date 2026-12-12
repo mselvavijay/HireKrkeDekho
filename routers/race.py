@@ -234,11 +234,7 @@ def answer(payload: AnswerRequest, db: Session = Depends(get_db), token=Depends(
         db.rollback()
         # Do not expose database internals, but always return JSON rather than an HTML 500 page.
         raise HTTPException(status_code=503, detail="Unable to save your answer. Please try again.")
-    result = {"correct": None, "completed": attempt.status == "completed", "score": attempt.score, "next_question": attempt.current_question}
-    if attempt.status == "completed":
-        result["total_time_ms"] = attempt.total_time_ms
-        result["rank"] = next((entry["rank"] for entry in leaderboard(db, attempt.contest_date) if entry["display_name"] == attempt.display_name and entry["score"] == attempt.score and entry["total_time_ms"] == attempt.total_time_ms), None)
-    return result
+    return {"correct": None, "completed": attempt.status == "completed", "score": attempt.score, "total_time_ms": attempt.total_time_ms, "next_question": attempt.current_question}
 
 @router.get("/leaderboard")
 def board(db: Session = Depends(get_db)):

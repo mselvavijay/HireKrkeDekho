@@ -903,7 +903,13 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 window.setTimeout(() => renderRaceQuestion(questionIndex + 1), 120);
             } else {
                 const status = document.getElementById('race_payment_status');
-                if (status) status.textContent = 'Submitting final score…';
+                const play = document.getElementById('race_play');
+                const complete = document.getElementById('race_complete');
+                const completeText = document.getElementById('race_complete_text');
+                if (play) play.hidden = true;
+                if (complete) complete.hidden = false;
+                if (completeText) completeText.innerHTML = '<span class="race-score-loader" aria-hidden="true"></span> Calculating your final score…';
+                if (status) status.textContent = '';
             }
 
             raceSubmissionQueue = raceSubmissionQueue.catch(() => {}).then(async () => {
