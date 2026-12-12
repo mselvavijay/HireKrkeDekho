@@ -238,14 +238,14 @@
                     </h1>
 
                     <p class="hero-subtitle">
-                        Evaluated on your degree, experience, and core technical skills. Access structured preparation
-                        roadmaps, career guidance, and daily engineering benchmarks.
+                        Get personalized job matches based on your degree, experience, and technical skills. Prepare
+                        with AI mock interviews and daily engineering benchmarks.
                     </p>
 
                     <div class="hero-cta-group">
                         <button class="btn-primary-hero" onclick="openConsultation()"
-                            aria-label="Start Career Consultation">
-                            <span>Start Career Consultation</span>
+                            aria-label="Find Jobs for My Skills">
+                            <span>Find Jobs for My Skills</span>
                             <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
                                 <path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2.2"
                                     stroke-linecap="round" stroke-linejoin="round" />
@@ -334,9 +334,9 @@
                     </div>
                 </div>
 
-                <!-- Service 2: 3-Week Roadmap -->
-                <div class="service-card service-card-featured" onclick="openPremiumModal()" role="button" tabindex="0"
-                    aria-label="3-Week Roadmap">
+                <!-- Service 2: AI Mock Interview -->
+                <div class="service-card service-card-featured" onclick="showMockInterviewComingSoon()" role="button" tabindex="0"
+                    aria-label="AI Mock Interview, launching soon">
                     <div class="service-card-top">
                         <div class="service-icon-box">
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -348,7 +348,7 @@
                                 <path d="m9 16 2 2 4-4" />
                             </svg>
                         </div>
-                        <span class="service-tag service-tag-featured">Structured Prep</span>
+                        <span class="service-tag service-tag-featured">AI Practice</span>
                         <div class="service-arrow" aria-hidden="true">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                 stroke-width="2.5">
@@ -356,9 +356,9 @@
                             </svg>
                         </div>
                     </div>
-                    <h3 class="service-card-title">3-Week Action Roadmap</h3>
+                    <h3 class="service-card-title">AI Mock Interview</h3>
                     <div class="service-card-footer">
-                        <span class="service-action-label">View Milestones</span>
+                        <span class="service-action-label">Try now</span>
                         <span class="service-indicator-line"></span>
                     </div>
                 </div>
@@ -767,23 +767,6 @@
             <div class="leaderboard-head"><span>Rank</span><span>Player</span><span>Score</span><span>Time</span></div>
             <div id="race_leaderboard_rows" class="leaderboard-rows" aria-live="polite"></div>
             <p class="race-status">Ranked by score, then total time, then earliest finish.</p>
-        </div>
-    </div>
-    <div class="modal-overlay" id="premium_modal_overlay" role="dialog" aria-modal="true"
-        aria-labelledby="premium_modal_title">
-        <div class="auth-modal" style="max-width: 460px;">
-            <div class="modal-header">
-                <div>
-                    <h3 class="modal-title" id="premium_modal_title">Upgrade to Premium Prep</h3>
-                    <p style="font-size:0.82rem; color:var(--text-secondary); margin-top:5px;">Unlock a deeper
-                        role-preparation experience.</p>
-                </div>
-                <button class="btn-modal-close" onclick="closePremiumModal()" aria-label="Close">&times;</button>
-            </div>
-            <ul class="premium-feature-list">
-                <li>Role-specific mock tests</li>
-                <li>Detailed preparation roadmap</li>
-            </ul>
         </div>
     </div>
     <div class="modal-overlay roadmap-modal" id="roadmap_modal_overlay" role="dialog" aria-modal="true"

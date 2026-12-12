@@ -960,13 +960,9 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             document.getElementById('race_modal_overlay').classList.add('open'); 
             loadRaceStatus(); 
         }
-        function closeRaceModal() { clearInterval(raceTimer); document.getElementById('race_modal_overlay').classList.remove('open'); }        function openPremiumModal() {
-            if (!requireAuthentication(openPremiumModal)) return;
-            document.getElementById('premium_modal_overlay').classList.add('open');
-        }
-
-        function closePremiumModal() {
-            document.getElementById('premium_modal_overlay').classList.remove('open');
+        function closeRaceModal() { clearInterval(raceTimer); document.getElementById('race_modal_overlay').classList.remove('open'); }
+        function showMockInterviewComingSoon() {
+            showToast('AI Mock Interview is launching soon.');
         }
         function openConsultation() {
             if (window.location.pathname !== '/consultation') {
