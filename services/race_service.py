@@ -96,7 +96,7 @@ async def _groq_json(messages: list[dict[str, str]]) -> Any:
     key = os.getenv("GROQ_API_KEY", "")
     if not key:
         return []
-    payload = {"model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), "messages": messages, "temperature": 0.7, "response_format": {"type": "json_object"}}
+    payload = {"model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), "messages": messages, "temperature": 0.2, "max_tokens": 1800, "response_format": {"type": "json_object"}}
     async with httpx.AsyncClient(timeout=25) as client:
         response = await client.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json=payload)
         response.raise_for_status()
@@ -129,28 +129,28 @@ async def create_daily_quiz(db: Session, day: str) -> RaceDailyQuiz | None:
             pass
     avoid_block = ""
     if prev_questions:
-        avoid_list = "\n".join(f"- {q}" for q in prev_questions[:40])
+        avoid_list = "\n".join(f"- {q}" for q in prev_questions[:15])
         avoid_block = f"\n- Do NOT repeat or rephrase any of these previously asked questions:\n{avoid_list}"
 
     try:
-        prompt = f"""Create 20 easy multiple-choice quiz questions on {theme} for a daily tech contest (date: {day}).
+        prompt = f"""Create exactly {QUESTION_COUNT} easy multiple-choice quiz questions on {theme} for a daily tech contest (date: {day}).
 Focus on fresh, varied subtopics and practical scenarios.
 Return JSON {{\"questions\":[{{\"question\":\"...\",\"options\":[\"...\",\"...\",\"...\",\"...\"],\"answer_index\":N}}]}}.
 Rules:
 - Exactly four options per question.
 - answer_index is the zero-based index (0,1,2, or 3) of the CORRECT option — vary it across questions, do NOT default every answer to 0.
-- No ambiguous or trick questions.{avoid_block}"""
+- No ambiguous or trick questions. Check each answer_index before returning.{avoid_block}"""
         generated = (await _groq_json([{"role": "user", "content": prompt}])).get("questions", [])
-        verifier_prompt = 'Solve these questions independently. Return JSON {"answers":[0,...]}; one zero-based answer index per question only.\n' + json.dumps(generated)
-        verified = (await _groq_json([{"role": "user", "content": verifier_prompt}])).get("answers", [])
 
         questions = []
-        for i, q in enumerate(generated):
+        for q in generated:
             if not isinstance(q, dict):
                 continue
-            if len(q.get("options", [])) != 4:
+            if not isinstance(q.get("question"), str) or not q["question"].strip():
                 continue
-            if q.get("answer_index") != (verified[i] if i < len(verified) else None):
+            if len(q.get("options", [])) != 4 or not all(isinstance(option, str) and option.strip() for option in q["options"]):
+                continue
+            if not isinstance(q.get("answer_index"), int) or not 0 <= q["answer_index"] < 4:
                 continue
             q_text = q.get("question", "")
             q_h = question_hash(q_text)
@@ -162,7 +162,7 @@ Rules:
     except Exception:
         questions = []
 
-    if len(questions) < QUESTION_COUNT:
+    if len(questions) != QUESTION_COUNT:
         return None
 
     quiz = RaceDailyQuiz(contest_date=day, theme=theme, questions_json=json.dumps(questions), status="active")

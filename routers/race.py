@@ -1,5 +1,6 @@
 import os
 import json
+import asyncio
 from datetime import datetime, timezone, timedelta
 from collections import defaultdict
 import time
@@ -27,6 +28,7 @@ ADMIN_EMAILS = {email.strip().lower() for email in os.getenv("ADMIN_EMAILS", "")
 _ADMIN_RATE_LIMIT_STORE = defaultdict(list)
 _ADMIN_RATE_LIMIT = 30
 _ADMIN_RATE_WINDOW = 60
+_QUIZ_GENERATION_LOCK = asyncio.Lock()
 class AnswerRequest(BaseModel): question_index: int = Field(ge=0, le=14); option_index: int = Field(ge=-1, le=3)
 class DisplayNameRequest(BaseModel): display_name: str
 
@@ -49,7 +51,7 @@ async def today(db: Session = Depends(get_db), token=Depends(get_optional_user_f
     _race_required()
     user = user_from_token(token, db) if token else None
     day = contest_date()
-    quiz = await create_daily_quiz(db, day)
+    quiz = get_cached_quiz(db, day)
     if quiz is None:
         raise HTTPException(status_code=503, detail="Quiz not ready, try again soon.")
     attempt = db.query(RaceAttempt).filter_by(contest_date=day, user_id=user.id).first() if user else None
@@ -85,7 +87,9 @@ async def today(db: Session = Depends(get_db), token=Depends(get_optional_user_f
 @router.post("/start")
 async def start(db: Session = Depends(get_db), token=Depends(get_current_user_from_header)):
     _race_required()
-    user = user_from_token(token, db); day = contest_date(); quiz = await create_daily_quiz(db, day)
+    user = user_from_token(token, db); day = contest_date()
+    async with _QUIZ_GENERATION_LOCK:
+        quiz = await create_daily_quiz(db, day)
     if quiz is None:
         raise HTTPException(status_code=503, detail="Quiz not ready, try again soon.")
     attempt = db.query(RaceAttempt).filter_by(contest_date=day, user_id=user.id).first()
@@ -124,7 +128,8 @@ async def pregenerate_quiz(x_admin_secret: str = Header(default=""), db: Session
     require_admin(token)
     from datetime import timedelta
     tomorrow = (now_ist() + timedelta(days=1)).date().isoformat()
-    quiz = await create_daily_quiz(db, tomorrow)
+    async with _QUIZ_GENERATION_LOCK:
+        quiz = await create_daily_quiz(db, tomorrow)
     if quiz is None:
         raise HTTPException(status_code=503, detail="Quiz not ready, try again soon.")
     return {"contest_date": tomorrow, "theme": quiz.theme, "questions_generated": len(__import__("json").loads(quiz.questions_json))}
