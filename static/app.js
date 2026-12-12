@@ -768,6 +768,14 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     : 'Contest submitted — Calculating your leaderboard rank…';
             }
             if (typeof refreshRaceResultCard === 'function') refreshRaceResultCard();
+            const rank = data && typeof data.rank === 'number' ? data.rank : null;
+            if (rank && completeText) {
+                const secs = Math.round((data.total_time_ms || 0) / 1000);
+                window._raceLastTime = secs;
+                completeText.textContent = `🏆 Rank #${rank} — ${score}/15 in ${secs}s.`;
+                trackRaceEvent('rank_revealed', { rank, score });
+            }
+            if (!rank) {
             try {
                 const r = await fetch('/race/leaderboard/7days', { headers: raceHeaders() });
                 if (r.ok) {
@@ -785,6 +793,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     }
                 }
             } catch {}
+            }
             loadRaceStatus();
         }
 
