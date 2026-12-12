@@ -96,7 +96,40 @@ async def _groq_json(messages: list[dict[str, str]]) -> Any:
     key = os.getenv("GROQ_API_KEY", "")
     if not key:
         return []
-    payload = {"model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), "messages": messages, "temperature": 0.2, "max_tokens": 1800, "response_format": {"type": "json_object"}}
+    payload = {
+        "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
+        "messages": messages,
+        "temperature": 0.2,
+        "reasoning_effort": "low",
+        "max_tokens": 1800,
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "daily_quiz",
+                "strict": True,
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "questions": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "question": {"type": "string"},
+                                    "options": {"type": "array", "items": {"type": "string"}},
+                                    "answer_index": {"type": "integer"}
+                                },
+                                "required": ["question", "options", "answer_index"],
+                                "additionalProperties": False
+                            }
+                        }
+                    },
+                    "required": ["questions"],
+                    "additionalProperties": False
+                }
+            }
+        }
+    }
     async with httpx.AsyncClient(timeout=25) as client:
         response = await client.post("https://api.groq.com/openai/v1/chat/completions", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json=payload)
         response.raise_for_status()
