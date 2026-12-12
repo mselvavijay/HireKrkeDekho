@@ -52,6 +52,7 @@ RATE_LIMITS = {
     "/race/start": 15,
     "/race/answer": 60,
 }
+PUBLIC_PAGE_PATHS = {"/", "/about", "/careers", "/consultation", "/contact", "/privacy-policy", "/terms", "/race/leaderboard/page"}
 
 @app.middleware("http")
 async def security_and_ratelimit_middleware(request: Request, call_next):
@@ -89,6 +90,9 @@ async def security_and_ratelimit_middleware(request: Request, call_next):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if path.startswith("/static/"):
         response.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"
+    elif request.method == "GET" and (path in PUBLIC_PAGE_PATHS or path.startswith(("/jobs/", "/roadmap/"))):
+        response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
+        response.headers["CDN-Cache-Control"] = "public, s-maxage=3600, stale-while-revalidate=86400"
     elif path.startswith("/race/admin"):
         response.headers["Cache-Control"] = "no-store"
     return response
