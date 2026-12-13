@@ -813,6 +813,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         async function startRaceAttempt() {
             const status = document.getElementById('race_payment_status');
             const startBtn = document.getElementById('race_start_btn');
+            if (startBtn && startBtn.disabled) return;
+            if (startBtn) startBtn.disabled = true;
             status.textContent = "Loading today's questions…";
             try {
                 const r = await fetch('/race/start', { method: 'POST', headers: raceHeaders() });
@@ -821,6 +823,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     // Stored token is expired/invalid; clear stale credentials and re-open Google login
                     localStorage.removeItem('career_bot_token');
                     currentUserToken = null;
+                    if (startBtn) startBtn.disabled = false;
                     status.textContent = "Session expired. Please sign in with Google to continue.";
                     requireAuthentication(startRaceAttempt);
                     return;
@@ -831,6 +834,13 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     return;
                 }
                 if (!r.ok) throw new Error(data.detail || 'Unable to start the contest.');
+                if (data.theme) {
+                    window._raceLastTopic = data.theme;
+                    const inlineTopic = document.getElementById('race_modal_topic_inline');
+                    if (inlineTopic) inlineTopic.textContent = data.theme;
+                    const topicName = document.getElementById('race_modal_topic_name');
+                    if (topicName) topicName.textContent = data.theme;
+                }
                 trackRaceEvent('contest_started');
                 raceQuestions = data.questions;
                 document.getElementById('race_intro').hidden = true;
@@ -841,6 +851,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 raceFinished = false;
                 renderRaceQuestion(data.current_question || 0);
             } catch (e) {
+                if (startBtn) startBtn.disabled = false;
                 status.textContent = e.message;
             }
         }
@@ -927,8 +938,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                         try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) {}
 
                         if (!r.ok) {
-                            // If contest is already completed or inactive, finish contest gracefully
-                            if (data.detail && (data.detail.includes('completed') || data.detail.includes('No active contest') || data.detail.includes('already completed'))) {
+                            // Only auto-finish if the server confirms the attempt was already completed
+                            if (data.detail && data.detail.includes('already completed')) {
                                 finishRace(data);
                                 return;
                             }
