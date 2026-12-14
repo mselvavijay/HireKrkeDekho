@@ -5033,24 +5033,56 @@
             }
 
             .footer-legal-links {
-                display: grid !important;
-                grid-template-columns: repeat(2, max-content);
+                display: flex !important;
+                flex-wrap: wrap;
                 justify-content: center;
-                column-gap: 18px !important;
-                row-gap: 10px !important;
-                text-align: left;
+                gap: 8px 14px !important;
                 width: 100%;
-            }
-
-            .footer-legal-links a:last-child {
-                grid-column: 1 / -1;
-                justify-self: center;
             }
 
             .footer-social-group {
+                display: flex;
+                flex-direction: row;
+                flex-wrap: wrap;
+                justify-content: center;
                 align-items: center;
                 width: 100%;
-                gap: 10px;
+                gap: 8px;
+            }
+
+            .site-header {
+                padding: 10px 12px !important;
+                gap: 8px;
+            }
+
+            .brand-wordmark {
+                max-width: 118px;
+                height: auto;
+            }
+
+            .header-actions {
+                gap: 6px;
+                flex-shrink: 0;
+                margin-left: auto;
+            }
+
+            .user-account-badge {
+                max-width: 145px;
+                padding: 3px 6px;
+                gap: 6px;
+            }
+
+            .user-name-label {
+                max-width: 68px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                display: block;
+            }
+
+            .btn-signout,
+            .site-mobile-menu-toggle {
+                flex-shrink: 0;
             }
 
             .footer-follow-label {
