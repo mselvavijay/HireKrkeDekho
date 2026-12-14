@@ -10,7 +10,10 @@ from standalone_resume_pipeline.extraction import (
     clean_extracted_text,
     extract_pdf_text,
     extract_docx_text,
+    extract_explicit_target_role,
+    flag_future_employment_records,
     mask_pii_before_groq,
+    normalize_candidate_category,
     validate_extraction_shape,
 )
 from standalone_resume_pipeline.groq_extractor import call_groq
@@ -100,6 +103,10 @@ async def upload_resume(file: UploadFile = File(...)):
         )
 
         validate_extraction_shape(extraction)
+        flag_future_employment_records(extraction)
+        if not isinstance(extraction.get("target_role"), str) or not extraction["target_role"].strip():
+            extraction["target_role"] = extract_explicit_target_role(cleaned_text)
+        normalize_candidate_category(extraction)
 
     except RuntimeError:
         raise HTTPException(

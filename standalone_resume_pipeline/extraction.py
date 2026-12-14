@@ -1,3 +1,4 @@
+from datetime import datetime
 import io
 import re
 from typing import Any
@@ -38,7 +39,7 @@ Rules:
   * Student: currently studying and category cannot confidently be called Fresher.
   * Unknown: insufficient evidence.
 - graduation_year is the expected or stated graduation year only when explicit.
-- target_role should be null unless a target role is explicitly stated.
+- target_role should be extracted when a target role is explicitly stated (including in a summary or objective, e.g., "seeking for AI/ML role" -> "AI/ML"), and must be null when none is explicitly stated; never infer a target role from skills or projects.
 - Separate programming languages, frameworks, tools/libraries, and concepts.
 - Do not classify every keyword as a framework. For example, Python and Java
   are programming languages; React and Express are frameworks/libraries;
@@ -57,6 +58,19 @@ Rules:
   (return an empty array only when the document is invalid or lacks
   supporting evidence).
 - The input has had its header/contact information removed for privacy.
+
+SPELLING ERRORS AND TYPO HANDLING:
+- Do not reject an otherwise valid resume merely because it contains spelling mistakes, grammatical errors, inconsistent capitalization, or formatting issues.
+- Tolerate minor spelling mistakes when extracting resume information.
+- Correct an obvious spelling mistake in a skill, technology, project domain, job title, or other field only when the intended term is strongly supported by surrounding context.
+- Normalize clearly identifiable technology names to their standard spelling. For example, "Pyhton" to "Python" and "Machin Learning" to "Machine Learning".
+- Never use spelling correction as a reason to invent or add information that is not supported by the resume.
+- If a term is ambiguous, unfamiliar, or could refer to multiple technologies, do not guess its intended meaning.
+- Preserve the original meaning, project details, employment information, dates, and achievements.
+- Do not silently convert an uncertain keyword into a confirmed skill.
+- Distinguish between a spelling correction and an actual skill inference.
+- Minor spelling mistakes must not reduce the candidate's extraction completeness.
+- If the document is readable and contains sufficient resume information, extract the supported information even when spelling errors are present.
 """
 
 def extract_pdf_text(file_bytes: bytes) -> str:
@@ -143,3 +157,77 @@ def validate_extraction_shape(data: dict[str, Any]) -> None:
             raise ValueError(f"Invalid {key} field in Groq response.")
     if not isinstance(data["interview_context"], dict):
         raise ValueError("Invalid interview_context object in Groq response.")
+
+
+_START_YEAR_RE = re.compile(r"(?<!\d)((?:19|20|21)\d{2})(?!\d)")
+
+
+def _extract_start_year(duration: Any) -> int | None:
+    if not isinstance(duration, str):
+        return None
+    match = _START_YEAR_RE.search(duration)
+    return int(match.group(1)) if match else None
+
+
+def flag_future_employment_records(data: dict[str, Any]) -> None:
+    """Flag employment records whose start year is after the current calendar year."""
+    current_year = datetime.now().year
+    for record in data.get("experience", []):
+        if not isinstance(record, dict):
+            continue
+        start_year = _extract_start_year(record.get("duration"))
+        if start_year is not None and start_year > current_year:
+            record["needs_review"] = True
+            record["review_reason"] = "Employment start year is in the future."
+
+
+_TARGET_ROLE_PATTERNS = (
+    re.compile(
+        r"(?i)\b(?:seeking|looking)\s+(?:for\s+)?(?:an?\s+)?"
+        r"([A-Za-z0-9][A-Za-z0-9/+#.& -]{1,50}?)\s+(?:role|position|opportunity|opening)\b"
+    ),
+    re.compile(
+        r"(?i)\b(?:target\s+role|role\s+sought)\s*[:\-]\s*"
+        r"([A-Za-z0-9][A-Za-z0-9/+#.& -]{1,50}?)(?:\s*(?:[.,\n]|$))"
+    ),
+)
+
+
+def extract_explicit_target_role(text: str) -> str | None:
+    """Extract an explicitly stated target role from cleaned resume text."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    for pattern in _TARGET_ROLE_PATTERNS:
+        match = pattern.search(text)
+        if match:
+            role = " ".join(match.group(1).split()).strip(" -:,.")
+            if role:
+                return role
+    return None
+
+
+def _has_verified_experience(experience: Any) -> bool:
+    if not isinstance(experience, list):
+        return False
+    for record in experience:
+        if not isinstance(record, dict):
+            continue
+        if record.get("needs_review") is True:
+            continue
+        company = record.get("company")
+        role = record.get("role")
+        if isinstance(company, str) and company.strip() and isinstance(role, str) and role.strip():
+            return True
+    return False
+
+
+def normalize_candidate_category(data: dict[str, Any]) -> None:
+    """Enforce deterministic candidate_category rules using verified experience and graduation_year."""
+    if _has_verified_experience(data.get("experience")):
+        data["candidate_category"] = "Experienced"
+        return
+
+    grad_year = data.get("graduation_year")
+    if isinstance(grad_year, int) and not isinstance(grad_year, bool):
+        current_year = datetime.now().year
+        data["candidate_category"] = "Student" if grad_year > current_year else "Fresher"
