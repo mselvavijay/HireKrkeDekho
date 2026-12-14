@@ -5428,24 +5428,56 @@
             }
 
             .footer-legal-links {
-                display: grid !important;
-                grid-template-columns: repeat(2, max-content);
+                display: flex !important;
+                flex-wrap: wrap;
                 justify-content: center;
-                column-gap: 18px !important;
-                row-gap: 10px !important;
-                text-align: left;
+                gap: 8px 14px !important;
                 width: 100%;
-            }
-
-            .footer-legal-links a:last-child {
-                grid-column: 1 / -1;
-                justify-self: center;
             }
 
             .footer-social-group {
+                display: flex;
+                flex-direction: row;
+                flex-wrap: wrap;
+                justify-content: center;
                 align-items: center;
                 width: 100%;
-                gap: 10px;
+                gap: 8px;
+            }
+
+            .site-header {
+                padding: 10px 12px !important;
+                gap: 8px;
+            }
+
+            .brand-wordmark {
+                max-width: 118px;
+                height: auto;
+            }
+
+            .header-actions {
+                gap: 6px;
+                flex-shrink: 0;
+                margin-left: auto;
+            }
+
+            .user-account-badge {
+                max-width: 145px;
+                padding: 3px 6px;
+                gap: 6px;
+            }
+
+            .user-name-label {
+                max-width: 68px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                display: block;
+            }
+
+            .btn-signout,
+            .site-mobile-menu-toggle {
+                flex-shrink: 0;
             }
 
             .footer-follow-label {
@@ -5624,6 +5656,8 @@
         #race_complete { padding:22px 0 6px; text-align:center; }
         #race_complete h4 { margin:10px 0 7px; color:#fff; font-size:1.3rem; }
         #race_complete p { margin:0 0 20px; color:var(--text-secondary); }
+        .race-score-loader { display:inline-block; width:0.9em; height:0.9em; border:2px solid rgba(96,165,250,.3); border-top-color:#60a5fa; border-radius:50%; animation:raceScoreSpin .7s linear infinite; vertical-align:-.1em; }
+        @keyframes raceScoreSpin { to { transform:rotate(360deg); } }
         .race-complete-actions { display:flex; flex-direction:column; align-items:center; gap:10px; margin-top:12px; }
         .race-complete-actions .btn-primary-action { width:100%; text-decoration:none; }
         .race-challenge-btn { background:transparent; border:0; color:#93c5fd; font:inherit; font-size:.88rem; font-weight:600; cursor:pointer; padding:4px 8px; }
