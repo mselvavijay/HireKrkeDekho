@@ -135,9 +135,14 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         // Resume upload handler with UI feedback
         const resumeBtn = document.getElementById('resume_upload_btn');
         const resumeInput = document.getElementById('resume_file_input');
+        const resumeDropzone = document.querySelector('.resume-file-dropzone');
+        const resumeUploadBox = document.querySelector('.resume-upload-box');
         const resumeFilenameEl = document.getElementById('resume_filename');
         const resumeStatusEl = document.getElementById('resume_status');
         const resumeAnalysisPanel = document.getElementById('resume_analysis_panel');
+        const ALLOWED_RESUME_EXTENSIONS = new Set(['pdf', 'docx', 'txt']);
+        const MAX_RESUME_SIZE = 5 * 1024 * 1024;
+        let selectedResumeFile = null;
         let isResumeUploading = false;
 
         function setTextField(elId, value, fallback = 'Not specified') {
@@ -281,6 +286,25 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                         header.appendChild(meta);
                         card.appendChild(header);
 
+                        if (item.needs_review === true) {
+                            const reviewBox = document.createElement('div');
+                            reviewBox.className = 'resume-record-review';
+
+                            const reviewBadge = document.createElement('div');
+                            reviewBadge.className = 'resume-record-review-badge';
+                            reviewBadge.textContent = '\u26A0 Needs Review';
+                            reviewBox.appendChild(reviewBadge);
+
+                            if (typeof item.review_reason === 'string' && item.review_reason.trim()) {
+                                const reviewReason = document.createElement('div');
+                                reviewReason.className = 'resume-record-review-reason';
+                                reviewReason.textContent = item.review_reason.trim();
+                                reviewBox.appendChild(reviewReason);
+                            }
+
+                            card.appendChild(reviewBox);
+                        }
+
                         appendSubblockList(card, 'Responsibilities', item.responsibilities, 'No responsibilities listed.');
                         appendSubblockChips(card, 'Technologies', item.technologies, 'No technologies listed.', '');
                         appendSubblockList(card, 'Metrics', item.metrics, 'No metrics reported.');
@@ -362,40 +386,124 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             resumeAnalysisPanel.hidden = false;
         }
 
+        function validateResumeFile(file) {
+            if (!file) return 'Please select a resume file to upload.';
+            const name = file.name || '';
+            const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+            if (!ALLOWED_RESUME_EXTENSIONS.has(ext)) {
+                return 'Unsupported file format. Please upload a PDF, DOCX, or TXT file.';
+            }
+            if (file.size === 0) {
+                return 'Selected file is empty.';
+            }
+            if (file.size > MAX_RESUME_SIZE) {
+                return 'File size exceeds the 5 MB limit.';
+            }
+            return null;
+        }
+
+        function setResumeStatus(message, type) {
+            if (!resumeStatusEl) return;
+            resumeStatusEl.textContent = message || '';
+            resumeStatusEl.className = 'resume-status';
+            if (type === 'error') resumeStatusEl.classList.add('is-error');
+            else if (type === 'success') resumeStatusEl.classList.add('is-success');
+        }
+
+        function handleResumeFileSelection(file) {
+            setResumeStatus('', null);
+            resetResumeResults();
+            if (!file) {
+                selectedResumeFile = null;
+                if (resumeFilenameEl) resumeFilenameEl.textContent = 'No file selected';
+                return false;
+            }
+            if (resumeFilenameEl) resumeFilenameEl.textContent = file.name;
+            const validationError = validateResumeFile(file);
+            if (validationError) {
+                selectedResumeFile = null;
+                if (resumeInput) resumeInput.value = '';
+                setResumeStatus(validationError, 'error');
+                return false;
+            }
+            selectedResumeFile = file;
+            if (resumeInput && typeof DataTransfer !== 'undefined') {
+                try {
+                    const dt = new DataTransfer();
+                    dt.items.add(file);
+                    resumeInput.files = dt.files;
+                } catch (_) {}
+            }
+            return true;
+        }
+
         if (resumeInput && resumeFilenameEl) {
             resumeInput.addEventListener('change', () => {
-                const file = resumeInput.files[0];
-                resumeFilenameEl.textContent = file ? file.name : 'No file selected';
-                if (resumeStatusEl) {
-                    resumeStatusEl.textContent = '';
-                    resumeStatusEl.className = 'resume-status';
-                }
-                resetResumeResults();
+                handleResumeFileSelection(resumeInput.files[0] || null);
             });
         }
+
+        if (resumeDropzone) {
+            let dragDepth = 0;
+            const setDragState = (active) => {
+                resumeDropzone.classList.toggle('is-dragover', active);
+                if (resumeUploadBox) resumeUploadBox.classList.toggle('is-dragover', active);
+            };
+            resumeDropzone.addEventListener('dragenter', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragDepth += 1;
+                setDragState(true);
+            });
+            resumeDropzone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                setDragState(true);
+            });
+            resumeDropzone.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragDepth = Math.max(0, dragDepth - 1);
+                if (dragDepth === 0) setDragState(false);
+            });
+            resumeDropzone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragDepth = 0;
+                setDragState(false);
+                const file = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files[0] : null;
+                if (file) handleResumeFileSelection(file);
+            });
+        }
+
+        // Prevent accidental browser navigation when dropping files outside the dropzone while modal is open
+        ['dragover', 'drop'].forEach((evtName) => {
+            window.addEventListener(evtName, (e) => {
+                const overlay = document.getElementById('mock_interview_modal_overlay');
+                if (overlay && overlay.classList.contains('open')) {
+                    e.preventDefault();
+                }
+            });
+        });
 
         if (resumeBtn && resumeInput) {
             resumeBtn.addEventListener('click', async () => {
                 if (isResumeUploading) return;
-                if (resumeStatusEl) {
-                    resumeStatusEl.textContent = '';
-                    resumeStatusEl.className = 'resume-status';
-                }
+                setResumeStatus('', null);
                 resetResumeResults();
-                if (!resumeInput.files.length) {
-                    if (resumeStatusEl) {
-                        resumeStatusEl.textContent = 'Please select a resume file to upload.';
-                        resumeStatusEl.classList.add('is-error');
-                    }
+                const file = selectedResumeFile || (resumeInput.files && resumeInput.files[0]) || null;
+                const validationError = validateResumeFile(file);
+                if (validationError) {
+                    setResumeStatus(validationError, 'error');
                     return;
                 }
-                const file = resumeInput.files[0];
                 if (resumeFilenameEl) resumeFilenameEl.textContent = file.name;
                 isResumeUploading = true;
                 resumeBtn.disabled = true;
                 resumeBtn.classList.add('is-loading');
                 resumeBtn.textContent = 'Analyzing...';
-                if (resumeStatusEl) resumeStatusEl.textContent = 'Uploading and analyzing resume...';
+                setResumeStatus('Uploading and analyzing resume...', null);
                 const form = new FormData();
                 form.append('file', file);
                 try {
@@ -407,36 +515,22 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     try { data = await res.json(); } catch (_) {}
                     if (!res.ok) {
                         const errMsg = (data && data.detail) ? data.detail : `Error ${res.status}`;
-                        if (resumeStatusEl) {
-                            resumeStatusEl.textContent = `Upload failed: ${errMsg}`;
-                            resumeStatusEl.classList.add('is-error');
-                        }
+                        setResumeStatus(`Upload failed: ${errMsg}`, 'error');
                     } else if (!data || typeof data !== 'object' || typeof data.status !== 'string') {
-                        if (resumeStatusEl) {
-                            resumeStatusEl.textContent = 'Invalid response from resume analysis service.';
-                            resumeStatusEl.classList.add('is-error');
-                        }
+                        setResumeStatus('Invalid response from resume analysis service.', 'error');
                     } else {
                         const statusVal = data.status.trim().toLowerCase();
-                        if (resumeStatusEl) {
-                            if (statusVal === 'invalid') {
-                                resumeStatusEl.textContent = 'Resume validation failed: uploaded document is not a valid resume.';
-                                resumeStatusEl.classList.add('is-error');
-                            } else if (statusVal === 'needs_review') {
-                                resumeStatusEl.textContent = 'Resume analyzed (needs review).';
-                                resumeStatusEl.classList.add('is-success');
-                            } else {
-                                resumeStatusEl.textContent = 'Resume analyzed successfully.';
-                                resumeStatusEl.classList.add('is-success');
-                            }
+                        if (statusVal === 'invalid') {
+                            setResumeStatus('Resume validation failed: uploaded document is not a valid resume.', 'error');
+                        } else if (statusVal === 'needs_review') {
+                            setResumeStatus('Resume analyzed (needs review).', 'success');
+                        } else {
+                            setResumeStatus('Resume analyzed successfully.', 'success');
                         }
                         renderResumeAnalysis(data);
                     }
                 } catch (e) {
-                    if (resumeStatusEl) {
-                        resumeStatusEl.textContent = `Network error: ${e && e.message ? e.message : e}`;
-                        resumeStatusEl.classList.add('is-error');
-                    }
+                    setResumeStatus(`Network error: ${e && e.message ? e.message : e}`, 'error');
                 } finally {
                     isResumeUploading = false;
                     resumeBtn.disabled = false;
@@ -619,7 +713,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         }
 
         function renderUserAccountBadge(user) {
-            document.getElementById('btn_login_trigger').style.display = 'none';
+            const loginTrigger = document.getElementById('btn_login_trigger');
+           if (loginTrigger) loginTrigger.style.display = 'none';
             const googleBtn = document.getElementById('google_btn_container');
             if (googleBtn) googleBtn.style.display = 'none';
 
@@ -1294,7 +1389,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             if (!overlay || !overlay.classList.contains('open')) return;
             overlay.classList.remove('open');
             document.body.style.overflow = '';
-            const trigger = document.getElementById('mock_interview_card');
+            const trigger = document.getElementById('mock_interview_card') || document.querySelector('.mock-interview-cta button');
             if (trigger) trigger.focus();
         }
 
@@ -1931,6 +2026,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
     /* Expose globally for inline handlers */
     window.showToast = showToast;
+    window.openMockInterviewModal = openMockInterviewModal;
+window.closeMockInterviewModal = closeMockInterviewModal;
 
 
         // Precision Smooth Scroll for Site Header Nav Links
