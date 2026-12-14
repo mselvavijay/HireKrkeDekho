@@ -1,8 +1,0 @@
-/pdfs/real/**
-!/pdfs/real/.gitkeep
-/gold/real/**
-!/gold/real/.gitkeep
-/renders/**
-!/renders/.gitkeep
-/runs/**
-!/runs/.gitkeep
