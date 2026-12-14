@@ -1,15 +1,14 @@
 import asyncio
-from io import BytesIO
 import json
 from types import SimpleNamespace
 
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 import httpx
 import pytest
-from starlette.datastructures import UploadFile
 
 import services.groq_resume_extractor as groq_extractor
-import services.resume_extractor as resume_extractor
-from routers.interview import upload_resume
+from routers.interview import router as interview_router
 
 
 RESUME_TEXT = """Asha Sharma | asha.sharma@example.com | +91 9876543210
@@ -240,22 +239,142 @@ def test_existing_resume_validation_still_rejects_non_resume_text(monkeypatch):
         asyncio.run(groq_extractor.analyze_resume_with_groq("Just a short note."))
 
 
-def test_upload_route_returns_exact_standalone_contract(monkeypatch):
-    async def fake_analysis(text):
-        return VALID_GROQ_RESULT
+def _make_test_client() -> TestClient:
+    app = FastAPI()
+    app.include_router(interview_router)
+    return TestClient(app)
 
-    monkeypatch.setattr(
-        groq_extractor, "analyze_resume_with_groq", fake_analysis
+
+def test_upload_route_groq_success(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    captured_payloads = []
+    _install_fake_groq(
+        monkeypatch,
+        lambda: _groq_response(json.dumps(VALID_GROQ_RESULT)),
+        captured_payloads,
+    )
+    client = _make_test_client()
+
+    response = client.post(
+        "/interview/upload-resume",
+        files={"file": ("resume.txt", RESUME_TEXT.encode("utf-8"), "text/plain")},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert_output_contract(body)
+    assert body == VALID_GROQ_RESULT
+    assert len(captured_payloads) == 1
+    payload_text = json.dumps(captured_payloads[0])
+    assert "asha.sharma@example.com" not in payload_text
+    assert "+91 9876543210" not in payload_text
+    assert "Asha Sharma" not in payload_text
+
+
+def test_upload_route_groq_failure_triggers_local_fallback(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    _install_fake_groq(
+        monkeypatch,
+        lambda: httpx.TimeoutException("request timed out"),
+    )
+    client = _make_test_client()
+
+    response = client.post(
+        "/interview/upload-resume",
+        files={"file": ("resume.txt", RESUME_TEXT.encode("utf-8"), "text/plain")},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert_output_contract(body)
+    assert body["status"] == "valid"
+    assert body["skills"]["programming_languages"] == ["Python", "SQL"]
+    assert body["skills"]["frameworks"] == ["FastAPI"]
+    assert body["projects"][0]["name"] == "Resume Analyzer"
+
+
+def test_upload_route_invalid_json_triggers_local_fallback(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    _install_fake_groq(
+        monkeypatch,
+        lambda: _groq_response("{invalid json", "stop"),
+    )
+    client = _make_test_client()
+
+    response = client.post(
+        "/interview/upload-resume",
+        files={"file": ("resume.txt", RESUME_TEXT.encode("utf-8"), "text/plain")},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert_output_contract(body)
+    assert body["status"] == "valid"
+
+
+def test_upload_route_future_experience_flags_needs_review_and_validates(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    future_result = {
+        **VALID_GROQ_RESULT,
+        "experience": [
+            {
+                "company": "Future Corp",
+                "role": "ML Engineer",
+                "duration": "Jan 2099 - Present",
+                "responsibilities": ["Built models"],
+                "technologies": ["Python"],
+                "metrics": [],
+            }
+        ],
+    }
+    _install_fake_groq(
+        monkeypatch,
+        lambda: _groq_response(json.dumps(future_result)),
+    )
+    client = _make_test_client()
+
+    response = client.post(
+        "/interview/upload-resume",
+        files={"file": ("resume.txt", RESUME_TEXT.encode("utf-8"), "text/plain")},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    validated = groq_extractor.ResumeExtractionOutput.model_validate(body)
+    assert validated.experience[0].needs_review is True
+    assert validated.experience[0].review_reason == "Employment start year is in the future."
+
+
+def test_upload_route_both_groq_and_fallback_failure_returns_502(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    _install_fake_groq(
+        monkeypatch,
+        lambda: httpx.TimeoutException("request timed out"),
     )
     monkeypatch.setattr(
-        resume_extractor, "extract_text_from_file", lambda filename, content: RESUME_TEXT
+        groq_extractor,
+        "_build_local_fallback_output",
+        lambda _text: (_ for _ in ()).throw(RuntimeError("fallback crashed")),
     )
-    uploaded = UploadFile(
-        filename="resume.txt",
-        file=BytesIO(RESUME_TEXT.encode("utf-8")),
+    client = _make_test_client()
+
+    response = client.post(
+        "/interview/upload-resume",
+        files={"file": ("resume.txt", RESUME_TEXT.encode("utf-8"), "text/plain")},
     )
 
-    response = asyncio.run(upload_resume(uploaded))
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Resume extraction failed. Please try again."
 
-    assert_output_contract(response)
-    assert response == VALID_GROQ_RESULT
+
+def test_upload_route_non_resume_text_returns_422(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    client = _make_test_client()
+    short_text = "Just a short note with no resume sections at all.\n" * 3
+
+    response = client.post(
+        "/interview/upload-resume",
+        files={"file": ("note.txt", short_text.encode("utf-8"), "text/plain")},
+    )
+
+    assert response.status_code == 422

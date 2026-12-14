@@ -1,5 +1,6 @@
 import asyncio
 from datetime import datetime
+import io
 import json
 import logging
 import math
@@ -7,6 +8,8 @@ import os
 import re
 from typing import Any, Literal
 
+from docx import Document
+import fitz
 import httpx
 from groq import APIConnectionError, APIStatusError, APITimeoutError, AsyncGroq
 from pydantic import (
@@ -15,6 +18,7 @@ from pydantic import (
     Field,
     ValidationError,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
@@ -74,7 +78,9 @@ GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 DEFAULT_TIMEOUT_SECONDS = 90.0
 GROQ_MAX_RETRY_WAIT_SECONDS = 5.0
-_MAX_RESUME_CHARS = 24000
+MAX_FILE_BYTES = 5 * 1024 * 1024
+MAX_TEXT_CHARS = 30000
+_MAX_RESUME_CHARS = MAX_TEXT_CHARS
 
 RESUME_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -187,7 +193,7 @@ Rules:
   * Student: currently studying and category cannot confidently be called Fresher.
   * Unknown: insufficient evidence.
 - graduation_year is the expected or stated graduation year only when explicit.
-- target_role should be null unless a target role is explicitly stated.
+- target_role should be extracted when a target role is explicitly stated (including in a summary or objective, e.g., "seeking for AI/ML role" -> "AI/ML"), and must be null when none is explicitly stated; never infer a target role from skills or projects.
 - Separate programming languages, frameworks, tools/libraries, and concepts.
 - Do not classify every keyword as a framework. For example, Python and Java
   are programming languages; React and Express are frameworks/libraries;
@@ -200,7 +206,25 @@ Rules:
   competitive results. Do not duplicate ordinary skills.
 - interview_context must be evidence-based. strongest_skills should contain
   up to five well-supported skills, not guesses.
+- interview_focus should list 3 to 6 concise, evidence-based interview focus
+  areas derived from the candidate's actual skills, work/internship
+  experience, project technologies, project contributions, and primary domains
+  (return an empty array only when the document is invalid or lacks
+  supporting evidence).
 - The input has had its header/contact information removed for privacy.
+
+SPELLING ERRORS AND TYPO HANDLING:
+- Do not reject an otherwise valid resume merely because it contains spelling mistakes, grammatical errors, inconsistent capitalization, or formatting issues.
+- Tolerate minor spelling mistakes when extracting resume information.
+- Correct an obvious spelling mistake in a skill, technology, project domain, job title, or other field only when the intended term is strongly supported by surrounding context.
+- Normalize clearly identifiable technology names to their standard spelling. For example, "Pyhton" to "Python" and "Machin Learning" to "Machine Learning".
+- Never use spelling correction as a reason to invent or add information that is not supported by the resume.
+- If a term is ambiguous, unfamiliar, or could refer to multiple technologies, do not guess its intended meaning.
+- Preserve the original meaning, project details, employment information, dates, and achievements.
+- Do not silently convert an uncertain keyword into a confirmed skill.
+- Distinguish between a spelling correction and an actual skill inference.
+- Minor spelling mistakes must not reduce the candidate's extraction completeness.
+- If the document is readable and contains sufficient resume information, extract the supported information even when spelling errors are present.
 """
 
 class ExtractedEmploymentRecord(BaseModel):
@@ -441,6 +465,17 @@ class ResumeExperience(StrictResumeModel):
     responsibilities: list[str] = Field(...)
     technologies: list[str] = Field(...)
     metrics: list[str] = Field(...)
+    needs_review: bool | None = Field(default=None)
+    review_reason: str | None = Field(default=None)
+
+    @model_serializer(mode="wrap")
+    def _serialize_experience(self, handler: Any) -> dict[str, Any]:
+        data = handler(self)
+        if data.get("needs_review") is None:
+            data.pop("needs_review", None)
+        if data.get("review_reason") is None:
+            data.pop("review_reason", None)
+        return data
 
 
 class ResumeProject(StrictResumeModel):
@@ -470,9 +505,129 @@ class ResumeExtractionOutput(StrictResumeModel):
     interview_context: ResumeInterviewContext = Field(...)
 
 
+def extract_pdf_text(file_bytes: bytes) -> str:
+    """Extract selectable text page-by-page from a PDF using PyMuPDF."""
+    pages: list[str] = []
+    with fitz.open(stream=file_bytes, filetype="pdf") as pdf:
+        for page_number, page in enumerate(pdf, start=1):
+            page_text = page.get_text("text")
+            if page_text.strip():
+                pages.append(f"--- Page {page_number} ---\n{page_text}")
+    return "\n\n".join(pages).strip()
+
+
+def extract_docx_text(file_bytes: bytes) -> str:
+    """Extract text from DOCX headers, paragraphs, tables, and footers."""
+    doc = Document(io.BytesIO(file_bytes))
+    parts: list[str] = []
+    for section in doc.sections:
+        for paragraph in section.header.paragraphs:
+            if paragraph.text.strip():
+                parts.append(paragraph.text.strip())
+    for paragraph in doc.paragraphs:
+        if paragraph.text.strip():
+            parts.append(paragraph.text.strip())
+    for table in doc.tables:
+        for row in table.rows:
+            cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+            if cells:
+                parts.append(" | ".join(cells))
+    for section in doc.sections:
+        for paragraph in section.footer.paragraphs:
+            if paragraph.text.strip():
+                parts.append(paragraph.text.strip())
+    return "\n".join(parts).strip()
+
+
+def clean_extracted_text(text: str) -> str:
+    """Normalize extracted text and join words split by a PDF line-wrap hyphen."""
+    return _clean_standalone_text(text)
+
+
 def _clean_resume_text(text: str) -> str:
     """Normalize extracted text and join words split by a PDF line-wrap hyphen."""
     return _clean_standalone_text(normalize_text(text))
+
+
+_START_YEAR_RE = re.compile(r"(?<!\d)((?:19|20|21)\d{2})(?!\d)")
+_TARGET_ROLE_PATTERNS = (
+    re.compile(
+        r"(?i)\b(?:seeking|looking)\s+(?:for\s+)?(?:an?\s+)?"
+        r"([A-Za-z0-9][A-Za-z0-9/+#.& -]{1,50}?)\s+(?:role|position|opportunity|opening)\b"
+    ),
+    re.compile(
+        r"(?i)\b(?:target\s+role|role\s+sought)\s*[:\-]\s*"
+        r"([A-Za-z0-9][A-Za-z0-9/+#.& -]{1,50}?)(?:\s*(?:[.,\n]|$))"
+    ),
+)
+
+
+def _extract_start_year(duration: Any) -> int | None:
+    if not isinstance(duration, str):
+        return None
+    match = _START_YEAR_RE.search(duration)
+    return int(match.group(1)) if match else None
+
+
+def flag_future_employment_records(data: dict[str, Any]) -> None:
+    """Flag employment records whose start year is after the current calendar year."""
+    current_year = datetime.now().year
+    for record in data.get("experience", []):
+        if not isinstance(record, dict):
+            continue
+        start_year = _extract_start_year(record.get("duration"))
+        if start_year is not None and start_year > current_year:
+            record["needs_review"] = True
+            record["review_reason"] = "Employment start year is in the future."
+
+
+def extract_explicit_target_role(text: str) -> str | None:
+    """Extract an explicitly stated target role from cleaned resume text."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    for pattern in _TARGET_ROLE_PATTERNS:
+        match = pattern.search(text)
+        if match:
+            role = " ".join(match.group(1).split()).strip(" -:,.")
+            if role:
+                return role
+    return None
+
+
+def _has_verified_experience(experience: Any) -> bool:
+    if not isinstance(experience, list):
+        return False
+    for record in experience:
+        if not isinstance(record, dict):
+            continue
+        if record.get("needs_review") is True:
+            continue
+        company = record.get("company")
+        role = record.get("role")
+        if isinstance(company, str) and company.strip() and isinstance(role, str) and role.strip():
+            return True
+    return False
+
+
+def normalize_candidate_category(data: dict[str, Any]) -> None:
+    """Enforce deterministic candidate_category rules using verified experience and graduation_year."""
+    if _has_verified_experience(data.get("experience")):
+        data["candidate_category"] = "Experienced"
+        return
+
+    grad_year = data.get("graduation_year")
+    if isinstance(grad_year, int) and not isinstance(grad_year, bool):
+        current_year = datetime.now().year
+        data["candidate_category"] = "Student" if grad_year > current_year else "Fresher"
+
+
+def _apply_post_processing(data: dict[str, Any], cleaned_text: str) -> dict[str, Any]:
+    """Apply deterministic post-processing and validate the final output with Pydantic."""
+    flag_future_employment_records(data)
+    if not isinstance(data.get("target_role"), str) or not data["target_role"].strip():
+        data["target_role"] = extract_explicit_target_role(cleaned_text)
+    normalize_candidate_category(data)
+    return ResumeExtractionOutput.model_validate(data).model_dump()
 
 
 def _groq_structured_output_schema() -> dict[str, Any]:
@@ -2263,12 +2418,12 @@ def _payload_contains_pii(payload: dict[str, Any], pii_values: list[str] | None)
 
 
 async def analyze_resume_with_groq(text: str) -> dict:
-    """Return the standalone extraction contract with a local fallback."""
+    """Return the standalone extraction contract with Pydantic validation and local fallback."""
     text = _clean_resume_text(text)
 
     validate_no_emojis(text)
     validate_resume_content(text)
-    fallback = _build_local_fallback_output(text)
+    fallback = _apply_post_processing(_build_local_fallback_output(text), text)
 
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
@@ -2283,6 +2438,8 @@ async def analyze_resume_with_groq(text: str) -> dict:
         timeout = float(os.getenv("GROQ_RESUME_TIMEOUT_SECONDS", str(DEFAULT_TIMEOUT_SECONDS)))
     except ValueError:
         timeout = DEFAULT_TIMEOUT_SECONDS
+
+    model = os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL
 
     try:
         # Keep the existing detector as a request-boundary check while the
@@ -2299,10 +2456,10 @@ async def analyze_resume_with_groq(text: str) -> dict:
             max_retries=1,
         ) as client:
             parsed, _ = await _call_groq_single(
-                client, DEFAULT_GROQ_MODEL, masked_text, pii_values=pii_values
+                client, model, masked_text, pii_values=pii_values
             )
-        logger.info("Resume extraction succeeded via Groq (model=%s).", DEFAULT_GROQ_MODEL)
-        return parsed.model_dump()
+        logger.info("Resume extraction succeeded via Groq (model=%s).", model)
+        return _apply_post_processing(parsed.model_dump(), text)
     except Exception as exc:
         if isinstance(exc, httpx.HTTPStatusError):
             failure_http_status: int | str = exc.response.status_code
