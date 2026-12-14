@@ -35,8 +35,6 @@ if hasattr(app, "_native_telemetry"):
 ALLOWED_ORIGINS = [
     "https://hirekrkedekho.in",
     "https://www.hirekrkedekho.in",
-    "https://hirekrkedekho.vercel.app",
-    "https://hirekrkedekho.com",
     "http://localhost:8000",
     "http://127.0.0.1:8000"
 ]
@@ -58,10 +56,12 @@ RATE_LIMITS = {
     "/race/start": 15,
     "/race/answer": 60,
 }
+PUBLIC_PAGE_PATHS = {"/", "/about", "/careers", "/consultation", "/contact", "/privacy-policy", "/terms", "/race/leaderboard/page"}
 
 @app.middleware("http")
 async def security_and_ratelimit_middleware(request: Request, call_next):
-    if request.headers.get("host", "").split(":")[0].lower() == "hirekrkedekho.in":
+    host = request.headers.get("host", "").split(":")[0].lower()
+    if host in {"hirekrkedekho.in", "hirekrkedekho.com", "www.hirekrkedekho.com", "hirekrkedekho.vercel.app"}:
         target = f"https://www.hirekrkedekho.in{request.url.path}"
         if request.url.query:
             target += f"?{request.url.query}"
@@ -94,6 +94,9 @@ async def security_and_ratelimit_middleware(request: Request, call_next):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if path.startswith("/static/"):
         response.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"
+    elif request.method == "GET" and (path in PUBLIC_PAGE_PATHS or path.startswith(("/jobs/", "/roadmap/"))):
+        response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
+        response.headers["CDN-Cache-Control"] = "public, s-maxage=3600, stale-while-revalidate=86400"
     elif path.startswith("/race/admin"):
         response.headers["Cache-Control"] = "no-store"
     return response

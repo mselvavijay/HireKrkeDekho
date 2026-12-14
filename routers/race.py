@@ -1,5 +1,6 @@
 import os
 import json
+import asyncio
 from datetime import datetime, timezone, timedelta
 from collections import defaultdict
 import time
@@ -27,6 +28,7 @@ ADMIN_EMAILS = {email.strip().lower() for email in os.getenv("ADMIN_EMAILS", "")
 _ADMIN_RATE_LIMIT_STORE = defaultdict(list)
 _ADMIN_RATE_LIMIT = 30
 _ADMIN_RATE_WINDOW = 60
+_QUIZ_GENERATION_LOCK = asyncio.Lock()
 class AnswerRequest(BaseModel): question_index: int = Field(ge=0, le=14); option_index: int = Field(ge=-1, le=3)
 class DisplayNameRequest(BaseModel): display_name: str
 
@@ -49,7 +51,7 @@ async def today(db: Session = Depends(get_db), token=Depends(get_optional_user_f
     _race_required()
     user = user_from_token(token, db) if token else None
     day = contest_date()
-    quiz = await create_daily_quiz(db, day)
+    quiz = get_cached_quiz(db, day)
     if quiz is None:
         raise HTTPException(status_code=503, detail="Quiz not ready, try again soon.")
     attempt = db.query(RaceAttempt).filter_by(contest_date=day, user_id=user.id).first() if user else None
@@ -85,17 +87,18 @@ async def today(db: Session = Depends(get_db), token=Depends(get_optional_user_f
 @router.post("/start")
 async def start(db: Session = Depends(get_db), token=Depends(get_current_user_from_header)):
     _race_required()
-    user = user_from_token(token, db); day = contest_date(); quiz = await create_daily_quiz(db, day)
+    user = user_from_token(token, db); day = contest_date()
+    async with _QUIZ_GENERATION_LOCK:
+        quiz = await create_daily_quiz(db, day)
     if quiz is None:
         raise HTTPException(status_code=503, detail="Quiz not ready, try again soon.")
     attempt = db.query(RaceAttempt).filter_by(contest_date=day, user_id=user.id).first()
     if attempt:
-        # If previous attempt had 0 answers and was aborted before answering anything, allow restart
         has_answers = db.query(RaceAnswer).filter_by(attempt_id=attempt.id).first() is not None
         if not has_answers and attempt.current_question == 0:
-            db.delete(attempt)
+            # Reuse unstarted attempt instead of deleting it (prevents double-click race)
+            attempt.question_started_at = now_ist()
             db.commit()
-            attempt = None
         else:
             max_sec = (QUESTION_SECONDS + GRACE_SECONDS) * 15 + 120
             created_at = attempt.created_at or attempt.question_started_at or now_ist()
@@ -111,7 +114,7 @@ async def start(db: Session = Depends(get_db), token=Depends(get_current_user_fr
         name = public_name(getattr(user, "display_name", None) or (user.email or "").split("@")[0])
         attempt = RaceAttempt(contest_date=day, user_id=user.id, display_name=name, status="in_progress", current_question=0, question_started_at=now_ist())
         db.add(attempt); db.commit(); db.refresh(attempt)
-    return {"attempt_id": attempt.id, "questions": questions_for_player(quiz), "current_question": attempt.current_question, "expires_in_seconds": QUESTION_SECONDS + GRACE_SECONDS}
+    return {"attempt_id": attempt.id, "theme": quiz.theme, "questions": questions_for_player(quiz), "current_question": attempt.current_question, "expires_in_seconds": QUESTION_SECONDS + GRACE_SECONDS}
 
 @router.post("/admin/pregenerate")
 async def pregenerate_quiz(x_admin_secret: str = Header(default=""), db: Session = Depends(get_db), token=Depends(get_current_user_from_header)):
@@ -124,7 +127,8 @@ async def pregenerate_quiz(x_admin_secret: str = Header(default=""), db: Session
     require_admin(token)
     from datetime import timedelta
     tomorrow = (now_ist() + timedelta(days=1)).date().isoformat()
-    quiz = await create_daily_quiz(db, tomorrow)
+    async with _QUIZ_GENERATION_LOCK:
+        quiz = await create_daily_quiz(db, tomorrow)
     if quiz is None:
         raise HTTPException(status_code=503, detail="Quiz not ready, try again soon.")
     return {"contest_date": tomorrow, "theme": quiz.theme, "questions_generated": len(__import__("json").loads(quiz.questions_json))}
@@ -229,7 +233,7 @@ def answer(payload: AnswerRequest, db: Session = Depends(get_db), token=Depends(
         db.rollback()
         # Do not expose database internals, but always return JSON rather than an HTML 500 page.
         raise HTTPException(status_code=503, detail="Unable to save your answer. Please try again.")
-    return {"correct": None, "completed": attempt.status == "completed", "score": attempt.score, "next_question": attempt.current_question}
+    return {"correct": None, "completed": attempt.status == "completed", "score": attempt.score, "total_time_ms": attempt.total_time_ms, "next_question": attempt.current_question}
 
 @router.get("/leaderboard")
 def board(db: Session = Depends(get_db)):

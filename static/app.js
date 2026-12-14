@@ -1178,6 +1178,14 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     : 'Contest submitted — Calculating your leaderboard rank…';
             }
             if (typeof refreshRaceResultCard === 'function') refreshRaceResultCard();
+            const rank = data && typeof data.rank === 'number' ? data.rank : null;
+            if (rank && completeText) {
+                const secs = Math.round((data.total_time_ms || 0) / 1000);
+                window._raceLastTime = secs;
+                completeText.textContent = `🏆 Rank #${rank} — ${score}/15 in ${secs}s.`;
+                trackRaceEvent('rank_revealed', { rank, score });
+            }
+            if (!rank) {
             try {
                 const r = await fetch('/race/leaderboard/7days', { headers: raceHeaders() });
                 if (r.ok) {
@@ -1195,6 +1203,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     }
                 }
             } catch {}
+            }
             loadRaceStatus();
         }
 
@@ -1214,6 +1223,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         async function startRaceAttempt() {
             const status = document.getElementById('race_payment_status');
             const startBtn = document.getElementById('race_start_btn');
+            if (startBtn && startBtn.disabled) return;
+            if (startBtn) startBtn.disabled = true;
             status.textContent = "Loading today's questions…";
             try {
                 const r = await fetch('/race/start', { method: 'POST', headers: raceHeaders() });
@@ -1222,6 +1233,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     // Stored token is expired/invalid; clear stale credentials and re-open Google login
                     localStorage.removeItem('career_bot_token');
                     currentUserToken = null;
+                    if (startBtn) startBtn.disabled = false;
                     status.textContent = "Session expired. Please sign in with Google to continue.";
                     requireAuthentication(startRaceAttempt);
                     return;
@@ -1232,6 +1244,13 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     return;
                 }
                 if (!r.ok) throw new Error(data.detail || 'Unable to start the contest.');
+                if (data.theme) {
+                    window._raceLastTopic = data.theme;
+                    const inlineTopic = document.getElementById('race_modal_topic_inline');
+                    if (inlineTopic) inlineTopic.textContent = data.theme;
+                    const topicName = document.getElementById('race_modal_topic_name');
+                    if (topicName) topicName.textContent = data.theme;
+                }
                 trackRaceEvent('contest_started');
                 raceQuestions = data.questions;
                 document.getElementById('race_intro').hidden = true;
@@ -1242,6 +1261,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 raceFinished = false;
                 renderRaceQuestion(data.current_question || 0);
             } catch (e) {
+                if (startBtn) startBtn.disabled = false;
                 status.textContent = e.message;
             }
         }
@@ -1304,7 +1324,13 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 window.setTimeout(() => renderRaceQuestion(questionIndex + 1), 120);
             } else {
                 const status = document.getElementById('race_payment_status');
-                if (status) status.textContent = 'Submitting final score…';
+                const play = document.getElementById('race_play');
+                const complete = document.getElementById('race_complete');
+                const completeText = document.getElementById('race_complete_text');
+                if (play) play.hidden = true;
+                if (complete) complete.hidden = false;
+                if (completeText) completeText.innerHTML = '<span class="race-score-loader" aria-hidden="true"></span> Calculating your final score…';
+                if (status) status.textContent = '';
             }
 
             raceSubmissionQueue = raceSubmissionQueue.catch(() => {}).then(async () => {
@@ -1322,8 +1348,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                         try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) {}
 
                         if (!r.ok) {
-                            // If contest is already completed or inactive, finish contest gracefully
-                            if (data.detail && (data.detail.includes('completed') || data.detail.includes('No active contest') || data.detail.includes('already completed'))) {
+                            // Only auto-finish if the server confirms the attempt was already completed
+                            if (data.detail && data.detail.includes('already completed')) {
                                 finishRace(data);
                                 return;
                             }
@@ -1370,6 +1396,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             document.getElementById('race_modal_overlay').classList.add('open'); 
             loadRaceStatus(); 
         }
+<<<<<<< HEAD
         function closeRaceModal() { clearInterval(raceTimer); document.getElementById('race_modal_overlay').classList.remove('open'); }        function openPremiumModal() {
             if (!requireAuthentication(openPremiumModal)) return;
             document.getElementById('premium_modal_overlay').classList.add('open');
@@ -1395,6 +1422,11 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
         function closePremiumModal() {
             document.getElementById('premium_modal_overlay').classList.remove('open');
+=======
+        function closeRaceModal() { clearInterval(raceTimer); document.getElementById('race_modal_overlay').classList.remove('open'); }
+        function showMockInterviewComingSoon() {
+            showToast('AI Mock Interview is launching soon.');
+>>>>>>> 4def9442ae758be65abfb4bf0a8f901d72845213
         }
         function openConsultation() {
             if (window.location.pathname !== '/consultation') {

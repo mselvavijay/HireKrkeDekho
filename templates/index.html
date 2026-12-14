@@ -47,15 +47,20 @@
             "url": "https://www.hirekrkedekho.in/static/hirekrkedekho-logo.png"
           },
           "email": "hirekrkedekho@gmail.com",
-          "founder": {
-            "@type": "Person",
-            "name": "M Selvavijay",
-            "sameAs": "https://www.linkedin.com/in/m-selvavijay-79a92925a"
-          },
+          "founder": { "@id": "https://www.hirekrkedekho.in/#founder" },
           "sameAs": [
             "https://www.linkedin.com/company/hirekrkedekho",
-            "https://www.instagram.com/hirekrkedekho/"
+            "https://www.instagram.com/hirekrkedekho/",
+            "https://bsky.app/profile/hirekrkedekho.bsky.social"
           ]
+        },
+        {
+          "@type": "Person",
+          "@id": "https://www.hirekrkedekho.in/#founder",
+          "name": "M Selvavijay",
+          "jobTitle": "Founder",
+          "worksFor": { "@id": "https://www.hirekrkedekho.in/#organization" },
+          "sameAs": "https://www.linkedin.com/in/m-selvavijay-79a92925a"
         },
         {
           "@type": "WebSite",
@@ -126,6 +131,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Poppins:wght@500;600;700&display=swap"
         rel="stylesheet">
+<<<<<<< HEAD
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <link rel="stylesheet" href="/static/app.css?v=20261210-mock-interview-v3">
@@ -138,6 +144,16 @@
 
 
 
+=======
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <link rel="stylesheet" href="/static/app.css?v=20261214-mobile-fix">
+    <link rel="stylesheet" href="/static/tabs.css?v=20261126-v7">
+    <link rel="icon" type="image/png" href="/static/favicon.ico">
+    <link rel="shortcut icon" type="image/png" href="/static/favicon.ico">
+    <!-- Vercel Web Analytics -->
+    <script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
+    <!-- Vercel Speed Insights -->
+>>>>>>> 4def9442ae758be65abfb4bf0a8f901d72845213
     <script>
         window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
     </script>
@@ -238,14 +254,14 @@
                     </h1>
 
                     <p class="hero-subtitle">
-                        Evaluated on your degree, experience, and core technical skills. Access structured preparation
-                        roadmaps, career guidance, and daily engineering benchmarks.
+                        Get personalized job matches based on your degree, experience, and technical skills. Prepare
+                        with AI mock interviews and daily engineering benchmarks.
                     </p>
 
                     <div class="hero-cta-group">
                         <button class="btn-primary-hero" onclick="openConsultation()"
-                            aria-label="Start Career Consultation">
-                            <span>Start Career Consultation</span>
+                            aria-label="Find Jobs for My Skills">
+                            <span>Find Jobs for My Skills</span>
                             <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
                                 <path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="2.2"
                                     stroke-linecap="round" stroke-linejoin="round" />
@@ -334,9 +350,9 @@
                     </div>
                 </div>
 
-                <!-- Service 2: 3-Week Roadmap -->
-                <div class="service-card service-card-featured" onclick="openPremiumModal()" role="button" tabindex="0"
-                    aria-label="3-Week Roadmap">
+                <!-- Service 2: AI Mock Interview -->
+                <div class="service-card service-card-featured" onclick="showMockInterviewComingSoon()" role="button" tabindex="0"
+                    aria-label="AI Mock Interview, launching soon">
                     <div class="service-card-top">
                         <div class="service-icon-box">
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -348,7 +364,7 @@
                                 <path d="m9 16 2 2 4-4" />
                             </svg>
                         </div>
-                        <span class="service-tag service-tag-featured">Structured Prep</span>
+                        <span class="service-tag service-tag-featured">AI Practice</span>
                         <div class="service-arrow" aria-hidden="true">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                 stroke-width="2.5">
@@ -356,9 +372,9 @@
                             </svg>
                         </div>
                     </div>
-                    <h3 class="service-card-title">3-Week Action Roadmap</h3>
+                    <h3 class="service-card-title">AI Mock Interview</h3>
                     <div class="service-card-footer">
-                        <span class="service-action-label">View Milestones</span>
+                        <span class="service-action-label">Try now</span>
                         <span class="service-indicator-line"></span>
                     </div>
                 </div>
@@ -674,6 +690,13 @@
                         </svg>
                         <span>Instagram</span>
                     </a>
+                    <a href="https://bsky.app/profile/hirekrkedekho.bsky.social" target="_blank" rel="noopener noreferrer"
+                        class="footer-linkedin-btn" aria-label="Follow HireKrkeDekho on Bluesky">
+                        <svg class="linkedin-svg-icon" viewBox="0 0 600 530" fill="currentColor" aria-hidden="true">
+                            <path d="m135.72 44.03c66.496 49.921 138.02 151.14 164.28 205.46 26.262-54.316 97.782-155.54 164.28-205.46 47.98-36.021 125.72-63.892 125.72 24.795 0 17.712-10.155 148.79-16.111 170.07-20.703 73.984-96.144 92.854-163.25 81.433 117.3 19.964 147.14 86.092 82.697 152.22-122.39 125.59-175.91-31.511-189.63-71.766-2.514-7.3797-3.6904-10.832-3.7077-7.8964-0.0174-2.9357-1.1937 0.51669-3.7077 7.8964-13.714 40.255-67.233 197.36-189.63 71.766-64.444-66.128-34.605-132.26 82.697-152.22-67.108 11.421-142.55-7.4491-163.25-81.433-5.9562-21.282-16.111-152.36-16.111-170.07 0-88.687 77.742-60.816 125.72-24.795z" />
+                        </svg>
+                        <span>Bluesky</span>
+                    </a>
                 </div>
                 <div class="footer-enquiry-wrap">
                     <span class="footer-follow-label">For enquiries</span>
@@ -876,6 +899,7 @@
             </div>
         </div>
     </div>
+<<<<<<< HEAD
     <div class="modal-overlay" id="premium_modal_overlay" role="dialog" aria-modal="true" aria-labelledby="premium_modal_title">
 
 
@@ -895,6 +919,8 @@
             </ul>
         </div>
     </div>
+=======
+>>>>>>> 4def9442ae758be65abfb4bf0a8f901d72845213
     <div class="modal-overlay roadmap-modal" id="roadmap_modal_overlay" role="dialog" aria-modal="true"
         aria-labelledby="roadmap_modal_title">
         <div class="auth-modal roadmap-modal-dialog">
@@ -1017,7 +1043,11 @@
     </div>
 
     <!-- Application Script -->
+<<<<<<< HEAD
     <script src="/static/app.js?v=20261210-mock-interview-v3" defer></script>
+=======
+    <script src="/static/app.js?v=20261214-race-fix" defer></script>
+>>>>>>> 4def9442ae758be65abfb4bf0a8f901d72845213
     <script>
         window.addEventListener('load', function () {
             if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
