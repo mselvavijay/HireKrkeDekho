@@ -31,6 +31,15 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
         window.addEventListener('DOMContentLoaded', async () => {
             _restoreAdvisorContextFromCache();
+            const cachedName = localStorage.getItem('hkd_user_name');
+            if (localStorage.getItem('hkd_access_token') && cachedName) {
+                const sn = document.getElementById('sidebar_user_name');
+                const si = document.getElementById('sidebar_user_initials');
+                const ss = document.getElementById('sidebar_user_sub');
+                if (sn) sn.textContent = cachedName;
+                if (si) si.textContent = cachedName.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+                if (ss) ss.textContent = 'Profile synced';
+            }
 
             // Upper nav sliding pill indicator
             const navEl = document.getElementById('site_nav_links');
@@ -1462,11 +1471,9 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         function _buildLimitBanner() {
             if (['localhost', '127.0.0.1'].includes(window.location.hostname)) return '';
             return `<div class="daily-limit-banner">
-                <span class="limit-emoji">🌙</span>
+                <span class="limit-emoji">😅</span>
                 <div class="limit-text">
-                    <strong>Oops! You've explored all today's opportunities!</strong><br>
-                    Your next batch of opportunities will be ready tomorrow.<br>
-                    Come back and discover more!
+                    <strong>Oops! You've explored all today's opportunities!</strong> Your next batch will be ready tomorrow — come back and discover more!
                 </div>
             </div>`;
         }
