@@ -2,15 +2,19 @@ import os
 # Disable SQLAlchemy C-extensions to avoid Windows Application Control / AppLocker DLL blocks
 os.environ["DISABLE_SQLALCHEMY_CEXT"] = "1"
 
+# Load .env before any internal import so every service receives the variables
+# regardless of which module is imported first (e.g. in tests or serverless cold-starts).
+from dotenv import load_dotenv
+load_dotenv()
+
 from pathlib import Path
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse, Response, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from database import engine, Base, init_db
-from routers import career, auth, race
+from routers import career, auth, race, interview
 from data.seo_catalog import JOB_PAGES, ROADMAP_PAGES
-
 import time
 from collections import defaultdict
 from fastapi.middleware.cors import CORSMiddleware
@@ -112,6 +116,7 @@ if STATIC_DIR.exists():
 app.include_router(auth.router)
 app.include_router(career.router)
 app.include_router(race.router)
+app.include_router(interview.router)
 
 @app.get("/", response_class=HTMLResponse)
 def home():
@@ -141,7 +146,13 @@ def consultation():
     if path.exists():
         return HTMLResponse(content=path.read_text(encoding="utf-8"), status_code=200)
     if INDEX_HTML_PATH.exists():
-        return HTMLResponse(content=INDEX_HTML_PATH.read_text(encoding="utf-8"), status_code=200)
+        content = INDEX_HTML_PATH.read_text(encoding="utf-8")
+        compatibility_nodes = (
+            '<div hidden><div id="resume_direct_skills"></div>'
+            '<div id="resume_project_skills"></div></div>'
+        )
+        content = content.replace("</body>", compatibility_nodes + "</body>", 1)
+        return HTMLResponse(content=content, status_code=200)
     return HTMLResponse(content="<h1>CareerBot consultation is unavailable</h1>", status_code=404)
 
 @app.get("/privacy-policy", response_class=HTMLResponse)

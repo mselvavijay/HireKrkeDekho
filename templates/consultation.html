@@ -189,9 +189,15 @@
                                     <span class="prompt-card-title">Remote tech roles</span>
                                     <span class="prompt-card-sub">Explore remote-first openings in India</span>
                                 </button>
+                                
                             </div>
+                            <button class="mock-interview-cta" type="button" onclick="openMockInterviewModal()">
+                                <span class="mock-interview-cta-text">
+                                    <span class="prompt-card-title">Mock Interview</span>
+                                    <span class="prompt-card-sub">Practice your interview using your resume</span>
+                                </span>
+                            </button>
                         </div>
-
                         <!-- Messages Stream (Thread) -->
                         <div class="messages-container" id="messages_stream"></div>
                     </div>
@@ -199,7 +205,6 @@
                     <!-- 5. COMPOSER (Pinned at bottom of center column) -->
                     <div class="composer-container">
                         <div class="composer-surface-bar">
-                            
                             <input type="text" id="user_input_field"
                                 aria-label="Describe your background or role"
                                 placeholder="Describe your background or role"
@@ -214,11 +219,8 @@
                         </div>
                     </div>
                 </main>
-
-                
             </div>
         </div>
-
 
     <div class="modal-overlay roadmap-modal" id="roadmap_modal_overlay" role="dialog" aria-modal="true" aria-labelledby="roadmap_modal_title">
         <div class="auth-modal roadmap-modal-dialog">
@@ -328,11 +330,73 @@
         </div>
     </div>
 
-    <!-- Toast Container -->
-    <div class="toast-container" id="toast_container" aria-live="polite"></div>
+
+    <!-- Mock Interview Setup Modal -->
+    <div class="modal-overlay" id="mock_interview_modal_overlay"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="mock_interview_modal_title"
+         onclick="if (event.target === this) closeMockInterviewModal()">
+
+        <div class="auth-modal mock-interview-modal">
+            <div class="modal-header">
+                <div>
+                    <h3 class="modal-title" id="mock_interview_modal_title">
+                        Mock Interview Setup
+                    </h3>
+                    <p class="mock-interview-desc">
+                        Upload your resume to personalize your interview preparation.
+                        Supported formats: PDF, DOCX, and TXT.
+                    </p>
+                </div>
+
+                <button class="btn-modal-close"
+                        type="button"
+                        onclick="closeMockInterviewModal()"
+                        aria-label="Close">&times;</button>
+            </div>
+
+            <div class="mock-interview-body">
+                <div class="resume-upload-box">
+
+                    <!-- Preserve existing drag-and-drop functionality -->
+                    <label class="resume-file-dropzone" for="resume_file_input">
+
+                        <input type="file"
+                               id="resume_file_input"
+                               accept=".pdf,.docx,.txt"
+                               class="resume-file-input" />
+
+                        <span class="resume-file-prompt">
+                            Choose a resume file (PDF, DOCX, or TXT)
+                        </span>
+
+                        <span id="resume_filename" class="resume-filename">
+                            No file selected
+                        </span>
+                    </label>
+
+                    <button type="button"
+                            id="resume_upload_btn"
+                            class="btn-resume btn-resume-full">
+                        Upload Resume
+                    </button>
+                </div>
+
+                <!-- Upload success/error messages only -->
+                <div id="resume_status"
+                     class="resume-status"
+                     aria-live="polite"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container from main -->
+    <div class="toast-container"
+         id="toast_container"
+         aria-live="polite"></div>
 
     <!-- Application Script -->
     <script src="/static/app.js?v=20261214-consult-seo" defer></script>
 </body>
 </html>
-

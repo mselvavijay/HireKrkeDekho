@@ -140,7 +140,313 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 // Background profile sync for account badge on main page (does not block or load chat history)
                 loadUserProfile();
             }
+
+        // Resume upload handler with UI feedback
+        const resumeBtn = document.getElementById('resume_upload_btn');
+        const resumeInput = document.getElementById('resume_file_input');
+        const resumeDropzone = document.querySelector('.resume-file-dropzone');
+        const resumeUploadBox = document.querySelector('.resume-upload-box');
+        const resumeFilenameEl = document.getElementById('resume_filename');
+        const resumeStatusEl = document.getElementById('resume_status');
+        const resumeAnalysisPanel = document.getElementById('resume_analysis_panel');
+        const ALLOWED_RESUME_EXTENSIONS = new Set(['pdf', 'docx', 'txt']);
+        const MAX_RESUME_SIZE = 5 * 1024 * 1024;
+        let selectedResumeFile = null;
+        let isResumeUploading = false;
+
+        function setTextField(elId, value, fallback = 'Not specified') {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            const hasValue = value !== undefined && value !== null && String(value).trim() !== '';
+            el.textContent = hasValue ? String(value).trim() : fallback;
+        }
+
+        function cleanStringArray(items) {
+            if (!Array.isArray(items)) return [];
+            return items
+                .filter((s) => typeof s === 'string' && s.trim() !== '')
+                .map((s) => s.trim());
+        }
+
+        function renderSkillChips(containerId, emptyId, skills, chipClass) {
+            const container = document.getElementById(containerId);
+            const emptyEl = document.getElementById(emptyId);
+            if (!container) return;
+            container.textContent = '';
+            const list = cleanStringArray(skills);
+            if (list.length > 0) {
+                list.forEach((skill) => {
+                    const chip = document.createElement('span');
+                    chip.className = chipClass ? `resume-skill-chip ${chipClass}` : 'resume-skill-chip';
+                    chip.textContent = skill;
+                    container.appendChild(chip);
+                });
+                if (emptyEl) emptyEl.hidden = true;
+            } else if (emptyEl) {
+                emptyEl.hidden = false;
+            }
+        }
+
+        function appendSubblockList(card, labelText, items, emptyText) {
+            const list = cleanStringArray(items);
+            const block = document.createElement('div');
+            block.className = 'resume-subblock';
+            const label = document.createElement('div');
+            label.className = 'resume-subblock-label';
+            label.textContent = labelText;
+            block.appendChild(label);
+            if (list.length > 0) {
+                const ul = document.createElement('ul');
+                ul.className = 'resume-evidence-list';
+                list.forEach((text) => {
+                    const li = document.createElement('li');
+                    li.textContent = text;
+                    ul.appendChild(li);
+                });
+                block.appendChild(ul);
+            } else {
+                const empty = document.createElement('p');
+                empty.className = 'resume-empty-note';
+                empty.textContent = emptyText;
+                block.appendChild(empty);
+            }
+            card.appendChild(block);
+        }
+
+        function appendSubblockChips(card, labelText, items, emptyText, chipClass) {
+            const list = cleanStringArray(items);
+            const block = document.createElement('div');
+            block.className = 'resume-subblock';
+            const label = document.createElement('div');
+            label.className = 'resume-subblock-label';
+            label.textContent = labelText;
+            block.appendChild(label);
+            if (list.length > 0) {
+                const chips = document.createElement('div');
+                chips.className = 'resume-skill-chips';
+                list.forEach((val) => {
+                    const chip = document.createElement('span');
+                    chip.className = chipClass ? `resume-skill-chip ${chipClass}` : 'resume-skill-chip';
+                    chip.textContent = val;
+                    chips.appendChild(chip);
+                });
+                block.appendChild(chips);
+            } else {
+                const empty = document.createElement('p');
+                empty.className = 'resume-empty-note';
+                empty.textContent = emptyText;
+                block.appendChild(empty);
+            }
+            card.appendChild(block);
+        }
+
+        function resetResumeResults() {
+            if (resumeAnalysisPanel) resumeAnalysisPanel.hidden = true;
+        }
+
+
+        function validateResumeFile(file) {
+            if (!file) return 'Please select a resume file to upload.';
+            const name = file.name || '';
+            const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+            if (!ALLOWED_RESUME_EXTENSIONS.has(ext)) {
+                return 'Unsupported file format. Please upload a PDF, DOCX, or TXT file.';
+            }
+            if (file.size === 0) {
+                return 'Selected file is empty.';
+            }
+            if (file.size > MAX_RESUME_SIZE) {
+                return 'File size exceeds the 5 MB limit.';
+            }
+            return null;
+        }
+
+        function setResumeStatus(message, type) {
+            if (!resumeStatusEl) return;
+            resumeStatusEl.textContent = message || '';
+            resumeStatusEl.className = 'resume-status';
+            if (type === 'error') resumeStatusEl.classList.add('is-error');
+            else if (type === 'success') resumeStatusEl.classList.add('is-success');
+        }
+
+        function handleResumeFileSelection(file) {
+            setResumeStatus('', null);
+            // resetResumeResults();
+            if (!file) {
+                selectedResumeFile = null;
+                if (resumeFilenameEl) resumeFilenameEl.textContent = 'No file selected';
+                return false;
+            }
+            if (resumeFilenameEl) resumeFilenameEl.textContent = file.name;
+            const validationError = validateResumeFile(file);
+            if (validationError) {
+                selectedResumeFile = null;
+                if (resumeInput) resumeInput.value = '';
+                setResumeStatus(validationError, 'error');
+                return false;
+            }
+            selectedResumeFile = file;
+            if (resumeInput && typeof DataTransfer !== 'undefined') {
+                try {
+                    const dt = new DataTransfer();
+                    dt.items.add(file);
+                    resumeInput.files = dt.files;
+                } catch (_) {}
+            }
+            return true;
+        }
+
+        if (resumeInput && resumeFilenameEl) {
+            resumeInput.addEventListener('change', () => {
+                handleResumeFileSelection(resumeInput.files[0] || null);
+            });
+        }
+
+        if (resumeDropzone) {
+            let dragDepth = 0;
+            const setDragState = (active) => {
+                resumeDropzone.classList.toggle('is-dragover', active);
+                if (resumeUploadBox) resumeUploadBox.classList.toggle('is-dragover', active);
+            };
+            resumeDropzone.addEventListener('dragenter', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragDepth += 1;
+                setDragState(true);
+            });
+            resumeDropzone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                setDragState(true);
+            });
+            resumeDropzone.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragDepth = Math.max(0, dragDepth - 1);
+                if (dragDepth === 0) setDragState(false);
+            });
+            resumeDropzone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragDepth = 0;
+                setDragState(false);
+                const file = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files[0] : null;
+                if (file) handleResumeFileSelection(file);
+            });
+        }
+
+        // Prevent accidental browser navigation when dropping files outside the dropzone while modal is open
+        ['dragover', 'drop'].forEach((evtName) => {
+            window.addEventListener(evtName, (e) => {
+                const overlay = document.getElementById('mock_interview_modal_overlay');
+                if (overlay && overlay.classList.contains('open')) {
+                    e.preventDefault();
+                }
+            });
         });
+
+           
+        if (resumeBtn && resumeInput) {
+            resumeBtn.addEventListener('click', async () => {
+                if (isResumeUploading) return;
+
+                setResumeStatus('', null);
+
+                const file = selectedResumeFile ||
+                    (resumeInput.files && resumeInput.files[0]) || null;
+
+                const validationError = validateResumeFile(file);
+
+                if (validationError) {
+                    setResumeStatus(validationError, 'error');
+                    return;
+                }
+
+                if (resumeFilenameEl) {
+                    resumeFilenameEl.textContent = file.name;
+                }
+
+                isResumeUploading = true;
+                resumeBtn.disabled = true;
+                resumeBtn.classList.add('is-loading');
+                resumeBtn.textContent = 'Uploading...';
+
+                setResumeStatus('Uploading and processing your resume...', null);
+
+                const form = new FormData();
+                form.append('file', file);
+
+                try {
+                    const res = await fetch('/interview/upload-resume', {
+                        method: 'POST',
+                        body: form
+                    });
+
+                    let data = null;
+                    try {
+                        data = await res.json();
+                    } catch (_) {}
+
+                    if (!res.ok) {
+                        const errMsg = (data && data.detail)
+                            ? data.detail
+                            : `Error ${res.status}`;
+
+                        setResumeStatus(`Upload failed: ${errMsg}`, 'error');
+
+                    } else if (
+                        !data ||
+                        typeof data !== 'object' ||
+                        typeof data.status !== 'string'
+                    ) {
+                        setResumeStatus(
+                            'Invalid response from resume processing service.',
+                            'error'
+                        );
+
+                    } else {
+                        const statusVal = data.status.trim().toLowerCase();
+
+                        if (statusVal === 'invalid') {
+                            setResumeStatus(
+                                'Resume validation failed. Please upload a valid resume.',
+                                'error'
+                            );
+                        } else if (statusVal === 'needs_review') {
+                            setResumeStatus(
+                                'Resume uploaded and processed successfully. Some details may need review.',
+                                'success'
+                            );
+                        } else {
+                            setResumeStatus(
+                                'Resume uploaded successfully!',
+                                'success'
+                            );
+                        }
+
+                        // Do not render or display the extracted JSON.
+                        // Backend processing remains unchanged.
+                    }
+
+                } catch (e) {
+                    setResumeStatus(
+                        `Network error: ${e && e.message ? e.message : e}`,
+                        'error'
+                    );
+
+                } finally {
+                    isResumeUploading = false;
+                    resumeBtn.disabled = false;
+                    resumeBtn.classList.remove('is-loading');
+                    resumeBtn.textContent = 'Upload Resume';
+                }
+            });
+        }
+
+        
+
+    });
 
         /* ===== GOOGLE & CANDIDATE AUTHENTICATION ===== */
         async function initializeAuth() {
@@ -314,7 +620,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         }
 
         function renderUserAccountBadge(user) {
-            document.getElementById('btn_login_trigger').style.display = 'none';
+            const loginTrigger = document.getElementById('btn_login_trigger');
+           if (loginTrigger) loginTrigger.style.display = 'none';
             const googleBtn = document.getElementById('google_btn_container');
             if (googleBtn) googleBtn.style.display = 'none';
 
@@ -408,8 +715,11 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             if (ctxSkills) ctxSkills.textContent = '[Not set]';
 
             // Restore the branded login entry point.
-            document.getElementById('btn_login_trigger').style.display = 'inline-flex';
-            document.getElementById('user_account_badge').style.display = 'none';
+            const loginTrigger = document.getElementById('btn_login_trigger');
+            if (loginTrigger) loginTrigger.style.display = 'inline-flex';
+
+            const accountBadge = document.getElementById('user_account_badge');
+            if (accountBadge) accountBadge.style.display = 'none';
 
             // Clear inputs
             document.getElementById('prof_name').value = '';
@@ -791,14 +1101,6 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     : 'Contest submitted — Calculating your leaderboard rank…';
             }
             if (typeof refreshRaceResultCard === 'function') refreshRaceResultCard();
-            const rank = data && typeof data.rank === 'number' ? data.rank : null;
-            if (rank && completeText) {
-                const secs = Math.round((data.total_time_ms || 0) / 1000);
-                window._raceLastTime = secs;
-                completeText.textContent = `🏆 Rank #${rank} — ${score}/15 in ${secs}s.`;
-                trackRaceEvent('rank_revealed', { rank, score });
-            }
-            if (!rank) {
             try {
                 const r = await fetch('/race/leaderboard/7days', { headers: raceHeaders() });
                 if (r.ok) {
@@ -816,7 +1118,6 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     }
                 }
             } catch {}
-            }
             loadRaceStatus();
         }
 
@@ -832,52 +1133,68 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             }
             window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, '_blank');
         }
+async function startRaceAttempt() {
+    const status = document.getElementById('race_payment_status');
+    const startBtn = document.getElementById('race_start_btn');
+    if (startBtn && startBtn.disabled) return;
+    if (startBtn) startBtn.disabled = true;
 
-        async function startRaceAttempt() {
-            const status = document.getElementById('race_payment_status');
-            const startBtn = document.getElementById('race_start_btn');
-            if (startBtn && startBtn.disabled) return;
-            if (startBtn) startBtn.disabled = true;
-            status.textContent = "Loading today's questions…";
-            try {
-                const r = await fetch('/race/start', { method: 'POST', headers: raceHeaders() });
-                const data = await r.json();
-                if (r.status === 401) {
-                    // Stored token is expired/invalid; clear stale credentials and re-open Google login
-                    localStorage.removeItem('career_bot_token');
-                    currentUserToken = null;
-                    if (startBtn) startBtn.disabled = false;
-                    status.textContent = "Session expired. Please sign in with Google to continue.";
-                    requireAuthentication(startRaceAttempt);
-                    return;
-                }
-                if (r.status === 409) {
-                    if (startBtn) { startBtn.disabled = true; startBtn.textContent = 'Already completed today!'; }
-                    status.textContent = data.detail || "You have already completed today's contest. Come back tomorrow!";
-                    return;
-                }
-                if (!r.ok) throw new Error(data.detail || 'Unable to start the contest.');
-                if (data.theme) {
-                    window._raceLastTopic = data.theme;
-                    const inlineTopic = document.getElementById('race_modal_topic_inline');
-                    if (inlineTopic) inlineTopic.textContent = data.theme;
-                    const topicName = document.getElementById('race_modal_topic_name');
-                    if (topicName) topicName.textContent = data.theme;
-                }
-                trackRaceEvent('contest_started');
-                raceQuestions = data.questions;
-                document.getElementById('race_intro').hidden = true;
-                document.getElementById('race_play').hidden = false;
-                status.textContent = '';
-                raceSubmissionQueue = Promise.resolve();
-                raceAnsweredMap = {};
-                raceFinished = false;
-                renderRaceQuestion(data.current_question || 0);
-            } catch (e) {
-                if (startBtn) startBtn.disabled = false;
-                status.textContent = e.message;
-            }
+    status.textContent = "Loading today's questions…";
+
+    try {
+        const r = await fetch('/race/start', {
+            method: 'POST',
+            headers: raceHeaders()
+        });
+        const data = await r.json();
+
+        if (r.status === 401) {
+            localStorage.removeItem('career_bot_token');
+            currentUserToken = null;
+            if (startBtn) startBtn.disabled = false;
+            status.textContent = "Session expired. Please sign in with Google to continue.";
+            requireAuthentication(startRaceAttempt);
+            return;
         }
+
+        if (r.status === 409) {
+            if (startBtn) {
+                startBtn.disabled = true;
+                startBtn.textContent = 'Already completed today!';
+            }
+            status.textContent = data.detail || "You have already completed today's contest. Come back tomorrow!";
+            return;
+        }
+
+        if (!r.ok) throw new Error(data.detail || 'Unable to start the contest.');
+
+        if (data.theme) {
+            window._raceLastTopic = data.theme;
+
+            const inlineTopic = document.getElementById('race_modal_topic_inline');
+            if (inlineTopic) inlineTopic.textContent = data.theme;
+
+            const topicName = document.getElementById('race_modal_topic_name');
+            if (topicName) topicName.textContent = data.theme;
+        }
+
+        trackRaceEvent('contest_started');
+        raceQuestions = data.questions;
+        document.getElementById('race_intro').hidden = true;
+        document.getElementById('race_play').hidden = false;
+        status.textContent = '';
+
+        raceSubmissionQueue = Promise.resolve();
+        raceAnsweredMap = {};
+        raceFinished = false;
+        renderRaceQuestion(data.current_question || 0);
+
+    } catch (e) {
+        if (startBtn) startBtn.disabled = false;
+        status.textContent = e.message;
+    }
+}
+
 
         function renderRaceQuestion(index) {
             const q = raceQuestions[index];
@@ -940,12 +1257,17 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 const play = document.getElementById('race_play');
                 const complete = document.getElementById('race_complete');
                 const completeText = document.getElementById('race_complete_text');
+
                 if (play) play.hidden = true;
                 if (complete) complete.hidden = false;
-                if (completeText) completeText.innerHTML = '<span class="race-score-loader" aria-hidden="true"></span> Calculating your final score…';
+
+                if (completeText) {
+                    completeText.innerHTML =
+                        '<span class="race-score-loader" aria-hidden="true"></span> Calculating your final score…';
+                }
+
                 if (status) status.textContent = '';
             }
-
             raceSubmissionQueue = raceSubmissionQueue.catch(() => {}).then(async () => {
                 if (raceFinished && !isLast) return;
                 let attempts = 0;
@@ -961,11 +1283,12 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                         try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) {}
 
                         if (!r.ok) {
+                            // If contest is already completed or inactive, finish contest gracefully
                             // Only auto-finish if the server confirms the attempt was already completed
-                            if (data.detail && data.detail.includes('already completed')) {
-                                finishRace(data);
-                                return;
-                            }
+                        if (data.detail && data.detail.includes('already completed')) {
+                            finishRace(data);
+                            return;
+                        }
                             const errMsg = data.detail || (r.status ? `Server response error (${r.status})` : 'Network error');
                             throw new Error(errMsg);
                         }
@@ -991,8 +1314,19 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                                     }
                                 } catch (_) {}
 
-                                if (options && !raceFinished) options.querySelectorAll('button').forEach(b => b.disabled = false);
-                                delete raceAnsweredMap[questionIndex];
+                                if (!raceFinished) {
+                                    const play = document.getElementById('race_play');
+                                    const complete = document.getElementById('race_complete');
+
+                                    if (play) play.hidden = false;
+                                    if (complete) complete.hidden = true;
+
+                                    if (options) {
+                                        options.querySelectorAll('button').forEach(b => b.disabled = false);
+                                    }
+
+                                    delete raceAnsweredMap[questionIndex];
+                                }
                             }
                             return;
                         }
@@ -1009,9 +1343,29 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             document.getElementById('race_modal_overlay').classList.add('open'); 
             loadRaceStatus(); 
         }
-        function closeRaceModal() { clearInterval(raceTimer); document.getElementById('race_modal_overlay').classList.remove('open'); }
-        function showMockInterviewComingSoon() {
-            showToast('AI Mock Interview is launching soon.');
+        function closeRaceModal() { clearInterval(raceTimer); document.getElementById('race_modal_overlay').classList.remove('open'); }        function openPremiumModal() {
+            if (!requireAuthentication(openPremiumModal)) return;
+            document.getElementById('premium_modal_overlay').classList.add('open');
+        }
+
+        function openMockInterviewModal() {
+            const overlay = document.getElementById('mock_interview_modal_overlay');
+            if (!overlay) return;
+            overlay.classList.add('open');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeMockInterviewModal() {
+            const overlay = document.getElementById('mock_interview_modal_overlay');
+            if (!overlay || !overlay.classList.contains('open')) return;
+            overlay.classList.remove('open');
+            document.body.style.overflow = '';
+            const trigger = document.getElementById('mock_interview_card') || document.querySelector('.mock-interview-cta button');
+            if (trigger) trigger.focus();
+        }
+
+        function closePremiumModal() {
+            document.getElementById('premium_modal_overlay').classList.remove('open');
         }
         function openConsultation() {
             if (window.location.pathname !== '/consultation') {
@@ -1419,6 +1773,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         // Close drawers and modals on Escape key
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
+                closeMockInterviewModal();
                 closeSiteMobileNav();
                 if (document.getElementById('auth_modal_overlay')?.classList.contains('open')) closeAuthModal();
                 if (document.getElementById('profile_modal_overlay')?.classList.contains('open')) closeProfileModal();
@@ -1647,6 +2002,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
     /* Expose globally for inline handlers */
     window.showToast = showToast;
+    window.openMockInterviewModal = openMockInterviewModal;
+window.closeMockInterviewModal = closeMockInterviewModal;
 
 
         // Precision Smooth Scroll for Site Header Nav Links
