@@ -11,15 +11,15 @@
     </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="description" content="AI engineering career calibration and daily tech contest with live leaderboards in India. Explore calibrated roles, salaries, roadmaps, and benchmarks.">
+    <meta name="description" content="Get 1-on-1 AI career consultation for software engineers in India. Match your degree, experience, and tech stack to curated roles with 3-week prep roadmaps.">
     <meta name="google-site-verification" content="Hcw1jcOf2WfOupU1hisl7ycwP5gX7PQ8EYJqZbcO6ys" />
     <meta name="msvalidate.01" content="5E271E0F74B0DBE3C281B0B834E0D541" />
     <!-- OpenGraph (LinkedIn & WhatsApp optimized) -->
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://www.hirekrkedekho.in/" />
+    <meta property="og:url" content="https://www.hirekrkedekho.in/consultation" />
     <meta property="og:site_name" content="HireKrkeDekho" />
-    <meta property="og:title" content="HireKrkeDekho | AI Career Advisor & Tech Skill Contest" />
-    <meta property="og:description" content="AI engineering career calibration and daily tech contest with live leaderboards in India." />
+    <meta property="og:title" content="AI Career Consultation | HireKrkeDekho" />
+    <meta property="og:description" content="Direct 1-on-1 AI career consultation for software engineers in India with calibrated job openings and 3-week preparation roadmaps." />
     <meta property="og:image" content="https://www.hirekrkedekho.in/static/og-image.png" />
     <meta property="og:image:secure_url" content="https://www.hirekrkedekho.in/static/og-image.png" />
     <meta property="og:image:type" content="image/png" />
@@ -27,7 +27,7 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="HireKrkeDekho AI Career Calibration Platform" />
     <meta name="author" content="HireKrkeDekho" />
-    <link rel="canonical" href="https://www.hirekrkedekho.in/" />
+    <link rel="canonical" href="https://www.hirekrkedekho.in/consultation" />
 
     <!-- JSON-LD Structured Data: WebPage, Service & BreadcrumbList -->
     <script type="application/ld+json">
@@ -66,8 +66,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Poppins:wght@500;600;700&display=swap"
         rel="stylesheet">
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="/static/app.css?v=20261214-mobile-fix">
+<link rel="stylesheet" href="/static/app.css?v=20261213-race-final-v1">
 <link rel="stylesheet" href="/static/tabs.css?v=20261126-v7">
     <link rel="icon" type="image/png" href="/static/favicon.ico">
     <link rel="shortcut icon" type="image/png" href="/static/favicon.ico">
@@ -80,7 +79,7 @@
 
 <body class="consultation-active">
     <!-- Live Interactive Advisory Workspace (Preserved for full-screen consultation) -->
-        <div class="showcase-container-outer consultation-shell" aria-hidden="true">
+        <div class="showcase-container-outer consultation-shell">
             <button class="consultation-close" type="button" onclick="closeConsultation()" aria-label="Close consultation">&times;</button>
             <!-- The Real Working Workspace Frame -->
             <div class="workspace-frame">
@@ -96,9 +95,6 @@
                         <div class="mobile-bar-title">AI Career Guidance</div>
                     </div>
                     <div class="mobile-bar-actions">
-                        <button class="mobile-context-btn" type="button" onclick="toggleMobileContextPanel()" aria-label="Toggle advisor context details" title="Advisor Context">
-                            <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
-                        </button>
                         <button class="ghost-close-btn" type="button" onclick="closeConsultation()" aria-label="Close consultation">
                             <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
                         </button>
@@ -107,7 +103,6 @@
 
                 <!-- Backdrop overlay for mobile drawer -->
                 <div class="sidebar-backdrop-overlay" id="sidebar_backdrop_overlay" onclick="toggleMobileSidebar()" aria-hidden="true"></div>
-                <div class="context-backdrop-overlay" id="context_backdrop_overlay" onclick="toggleMobileContextPanel()" aria-hidden="true"></div>
 
                 <!-- 1. LEFT RAIL (264px) -->
                 <aside class="frame-sidebar" id="consultation_left_rail">
@@ -135,10 +130,10 @@
 
                     <!-- Bottom Profile Card -->
                     <div class="rail-profile-card" id="sidebar_profile_badge" onclick="openProfileModal()" role="button" tabindex="0" aria-label="User Profile">
-                        <div class="profile-avatar-circle" id="sidebar_user_initials">MS</div>
+                        <div class="profile-avatar-circle" id="sidebar_user_initials"></div>
                         <div class="profile-info-block">
-                            <div class="profile-user-name" id="sidebar_profile_name" aria-label="User name">Candidate</div>
-                            <div class="profile-synced-label" onclick="openProfileModal()" tabindex="0" role="button">Profile synced</div>
+                            <div class="profile-user-name" id="sidebar_profile_name" aria-label="User name">Guest</div>
+                            <div class="profile-synced-label" id="sidebar_synced_label" hidden>Profile synced</div>
                         </div>
                     </div>
                 </aside>
@@ -164,10 +159,10 @@
                         <!-- Empty State Hero & Prompts -->
                         <div class="center-empty-hero" id="center_empty_hero">
                             <div class="empty-hero-eyebrow">CAREER ADVISORY &bull; INDIA</div>
-                            <h2 class="empty-hero-heading">
+                            <h1 class="empty-hero-heading">
                                 <span class="heading-line-light">Tell me where you are.</span>
                                 <span class="heading-line-bold">We'll map where to go next.</span>
-                            </h2>
+                            </h1>
                             <p class="empty-hero-desc">
                                 Share your target domain, years of experience, or core skill stack to begin.
                             </p>
@@ -211,6 +206,7 @@
                     <div class="composer-container">
                         <div class="composer-surface-bar">
                             <input type="text" id="user_input_field"
+                                aria-label="Describe your background or role"
                                 placeholder="Describe your background or role"
                                 onkeydown="if(event.key==='Enter' && !event.shiftKey) submitMessage()"
                                 autocomplete="off" spellcheck="true">
@@ -242,10 +238,10 @@
 
     <!-- Candidate Profile Modal (Opens after login and via "Update Profile & Skills") -->
     <div class="modal-overlay" id="profile_modal_overlay">
-        <div class="auth-modal" style="max-width: 520px;">
+        <div class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="profile_modal_title" style="max-width: 520px;">
             <div class="modal-header">
                 <div>
-                    <h3 class="modal-title">Candidate Profile &amp; Calibration</h3>
+                    <h3 class="modal-title" id="profile_modal_title">Candidate Profile &amp; Calibration</h3>
                 </div>
                 <button class="btn-modal-close" onclick="closeProfileModal()">
                     <svg class="icon" viewBox="0 0 24 24">
@@ -306,8 +302,8 @@
     </div>
 
     <!-- Auth Modal (Clean, unconstrained Google Login) -->
-    <div class="modal-overlay" id="auth_modal_overlay" role="dialog" aria-modal="true" aria-labelledby="auth_modal_title">
-        <div class="auth-modal auth-modal-redesign">
+    <div class="modal-overlay" id="auth_modal_overlay">
+        <div class="auth-modal auth-modal-redesign" role="dialog" aria-modal="true" aria-labelledby="auth_modal_title">
             <button class="btn-modal-close" onclick="closeAuthModal()" aria-label="Close modal">&times;</button>
             <div class="modal-header auth-modal-header">
                 <div class="auth-header-brand">
@@ -323,12 +319,6 @@
 
                 <div class="auth-google-center-box">
                     <div id="modal_google_btn_slot" class="google-login-slot"></div>
-                    <div id="dev_mock_login_box" style="display:none; margin-top: 15px; width: 100%; text-align: center;">
-                        <div style="font-size: 11px; color: #888; margin-bottom: 8px;">— Local Development Only —</div>
-                        <button type="button" onclick="devMockLogin()" style="width: 100%; padding: 10px; background: #2563eb; color: #fff; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 13px;">
-                            Continue as Local Dev Tester
-                        </button>
-                    </div>
                 </div>
             </div>
 
@@ -340,116 +330,73 @@
         </div>
     </div>
 
-    <!-- Application Script -->
-     <div class="modal-overlay" id="mock_interview_modal_overlay" role="dialog" aria-modal="true" aria-labelledby="mock_interview_modal_title" onclick="if (event.target === this) closeMockInterviewModal()">
+
+    <!-- Mock Interview Setup Modal -->
+    <div class="modal-overlay" id="mock_interview_modal_overlay"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="mock_interview_modal_title"
+         onclick="if (event.target === this) closeMockInterviewModal()">
+
         <div class="auth-modal mock-interview-modal">
             <div class="modal-header">
                 <div>
-                    <h3 class="modal-title" id="mock_interview_modal_title">Mock Interview Setup</h3>
-                    <p class="mock-interview-desc">Upload your resume to personalize your interview preparation. Supported formats: PDF, DOCX, and TXT.</p>
+                    <h3 class="modal-title" id="mock_interview_modal_title">
+                        Mock Interview Setup
+                    </h3>
+                    <p class="mock-interview-desc">
+                        Upload your resume to personalize your interview preparation.
+                        Supported formats: PDF, DOCX, and TXT.
+                    </p>
                 </div>
-                <button class="btn-modal-close" type="button" onclick="closeMockInterviewModal()" aria-label="Close">&times;</button>
+
+                <button class="btn-modal-close"
+                        type="button"
+                        onclick="closeMockInterviewModal()"
+                        aria-label="Close">&times;</button>
             </div>
+
             <div class="mock-interview-body">
                 <div class="resume-upload-box">
+
+                    <!-- Preserve existing drag-and-drop functionality -->
                     <label class="resume-file-dropzone" for="resume_file_input">
-                        <input type="file" id="resume_file_input" accept=".pdf,.docx,.txt" class="resume-file-input" />
-                        <span class="resume-file-prompt">Choose a resume file (PDF, DOCX, or TXT)</span>
-                        <span id="resume_filename" class="resume-filename">No file selected</span>
+
+                        <input type="file"
+                               id="resume_file_input"
+                               accept=".pdf,.docx,.txt"
+                               class="resume-file-input" />
+
+                        <span class="resume-file-prompt">
+                            Choose a resume file (PDF, DOCX, or TXT)
+                        </span>
+
+                        <span id="resume_filename" class="resume-filename">
+                            No file selected
+                        </span>
                     </label>
-                    <button type="button" id="resume_upload_btn" class="btn-resume btn-resume-full">Upload Resume</button>
+
+                    <button type="button"
+                            id="resume_upload_btn"
+                            class="btn-resume btn-resume-full">
+                        Upload Resume
+                    </button>
                 </div>
-                <div id="resume_status" class="resume-status" aria-live="polite"></div>
-                <div id="resume_analysis_panel" class="resume-analysis-panel" hidden>
-                    <div class="resume-analysis-section" id="resume_candidate_section">
-                        <h4 class="resume-analysis-heading">Candidate Information</h4>
-                        <dl class="resume-meta-grid">
-                            <div class="resume-meta-item" id="resume_validation_row">
-                                <dt>Validation Status</dt>
-                                <dd><span id="resume_meta_validation" class="resume-category-badge"></span></dd>
-                            </div>
-                            <div class="resume-meta-item" id="resume_category_row">
-                                <dt>Candidate Category</dt>
-                                <dd><span id="resume_candidate_category" class="resume-category-badge"></span></dd>
-                            </div>
-                            <div class="resume-meta-item" id="resume_graduation_year_row">
-                                <dt>Graduation Year</dt>
-                                <dd id="resume_graduation_year"></dd>
-                            </div>
-                            <div class="resume-meta-item" id="resume_target_role_row">
-                                <dt>Target Role</dt>
-                                <dd id="resume_target_role"></dd>
-                            </div>
-                        </dl>
-                    </div>
-                    <div class="resume-analysis-section" id="resume_skills_section">
-                        <h4 class="resume-analysis-heading">Skills</h4>
-                        <div class="resume-subblock">
-                            <div class="resume-subblock-label">Programming Languages</div>
-                            <div id="resume_skills_languages" class="resume-skill-chips"></div>
-                            <p id="resume_skills_languages_empty" class="resume-empty-note" hidden>No programming languages listed.</p>
-                        </div>
-                        <div class="resume-subblock">
-                            <div class="resume-subblock-label">Frameworks</div>
-                            <div id="resume_skills_frameworks" class="resume-skill-chips"></div>
-                            <p id="resume_skills_frameworks_empty" class="resume-empty-note" hidden>No frameworks listed.</p>
-                        </div>
-                        <div class="resume-subblock">
-                            <div class="resume-subblock-label">Tools and Libraries</div>
-                            <div id="resume_skills_tools" class="resume-skill-chips"></div>
-                            <p id="resume_skills_tools_empty" class="resume-empty-note" hidden>No tools or libraries listed.</p>
-                        </div>
-                        <div class="resume-subblock">
-                            <div class="resume-subblock-label">Concepts</div>
-                            <div id="resume_skills_concepts" class="resume-skill-chips"></div>
-                            <p id="resume_skills_concepts_empty" class="resume-empty-note" hidden>No concepts listed.</p>
-                        </div>
-                    </div>
-                    <div class="resume-analysis-section" id="resume_experience_section">
-                        <h4 class="resume-analysis-heading">Experience</h4>
-                        <div id="resume_experience_list" class="resume-record-list" hidden></div>
-                        <p id="resume_experience_empty" class="resume-empty-note" hidden>No work or internship experience detected.</p>
-                    </div>
-                    <div class="resume-analysis-section" id="resume_projects_section">
-                        <h4 class="resume-analysis-heading">Projects</h4>
-                        <div id="resume_projects_list" class="resume-record-list" hidden></div>
-                        <p id="resume_projects_empty" class="resume-empty-note" hidden>No projects detected.</p>
-                    </div>
-                    <div class="resume-analysis-section" id="resume_achievements_section">
-                        <h4 class="resume-analysis-heading">Achievements</h4>
-                        <ul id="resume_achievements_list" class="resume-evidence-list" hidden></ul>
-                        <p id="resume_achievements_empty" class="resume-empty-note" hidden>No achievements detected.</p>
-                    </div>
-                    <div class="resume-analysis-section" id="resume_interview_context_section">
-                        <h4 class="resume-analysis-heading">Interview Context</h4>
-                        <dl class="resume-meta-grid">
-                            <div class="resume-meta-item">
-                                <dt>Experience Level</dt>
-                                <dd id="resume_ctx_experience_level"></dd>
-                            </div>
-                        </dl>
-                        <div class="resume-subblock">
-                            <div class="resume-subblock-label">Primary Domains</div>
-                            <div id="resume_ctx_primary_domains" class="resume-skill-chips"></div>
-                            <p id="resume_ctx_primary_domains_empty" class="resume-empty-note" hidden>No primary domains identified.</p>
-                        </div>
-                        <div class="resume-subblock">
-                            <div class="resume-subblock-label">Strongest Skills</div>
-                            <div id="resume_ctx_strongest_skills" class="resume-skill-chips"></div>
-                            <p id="resume_ctx_strongest_skills_empty" class="resume-empty-note" hidden>No strongest skills identified.</p>
-                        </div>
-                        <div class="resume-subblock">
-                            <div class="resume-subblock-label">Interview Focus</div>
-                            <div id="resume_ctx_interview_focus" class="resume-skill-chips"></div>
-                            <p id="resume_ctx_interview_focus_empty" class="resume-empty-note" hidden>No interview focus areas identified.</p>
-                        </div>
-                    </div>
-                </div>
+
+                <!-- Upload success/error messages only -->
+                <div id="resume_status"
+                     class="resume-status"
+                     aria-live="polite"></div>
             </div>
         </div>
     </div>
-    <script src="/static/app.js?v=20261214-race-fix" defer></script>
+
+    <!-- Toast Container from main -->
+    <div class="toast-container"
+         id="toast_container"
+         aria-live="polite"></div>
+
+    <!-- Application Script -->
+    <script src="/static/app.js?v=20261214-consult-seo" defer></script>
 </body>
-    <!-- Toast Container -->
-    <div class="toast-container" id="toast_container"></div>
 </html>

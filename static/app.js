@@ -31,6 +31,15 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
         window.addEventListener('DOMContentLoaded', async () => {
             _restoreAdvisorContextFromCache();
+            const cachedName = localStorage.getItem('hkd_user_name');
+            if (localStorage.getItem('hkd_access_token') && cachedName) {
+                const sn = document.getElementById('sidebar_user_name');
+                const si = document.getElementById('sidebar_user_initials');
+                const ss = document.getElementById('sidebar_user_sub');
+                if (sn) sn.textContent = cachedName;
+                if (si) si.textContent = cachedName.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+                if (ss) ss.textContent = 'Profile synced';
+            }
 
             // Upper nav sliding pill indicator
             const navEl = document.getElementById('site_nav_links');
@@ -235,156 +244,6 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             if (resumeAnalysisPanel) resumeAnalysisPanel.hidden = true;
         }
 
-        function renderResumeAnalysis(data) {
-            if (!resumeAnalysisPanel || !data || typeof data !== 'object') return;
-
-            // A. Candidate Information
-            const validationLabel = typeof data.status === 'string' && data.status.trim()
-                ? data.status.trim().toUpperCase()
-                : 'UNKNOWN';
-            setTextField('resume_meta_validation', validationLabel);
-            setTextField('resume_candidate_category', data.candidate_category);
-            setTextField(
-                'resume_graduation_year',
-                typeof data.graduation_year === 'number' && Number.isFinite(data.graduation_year)
-                    ? data.graduation_year
-                    : null
-            );
-            setTextField('resume_target_role', data.target_role);
-
-            // B. Skills
-            const skills = data.skills && typeof data.skills === 'object' ? data.skills : {};
-            renderSkillChips('resume_skills_languages', 'resume_skills_languages_empty', skills.programming_languages, '');
-            renderSkillChips('resume_skills_frameworks', 'resume_skills_frameworks_empty', skills.frameworks, '');
-            renderSkillChips('resume_skills_tools', 'resume_skills_tools_empty', skills.tools_and_libraries, '');
-            renderSkillChips('resume_skills_concepts', 'resume_skills_concepts_empty', skills.concepts, '');
-
-            // C. Experience
-            const expListEl = document.getElementById('resume_experience_list');
-            const expEmptyEl = document.getElementById('resume_experience_empty');
-            if (expListEl) {
-                expListEl.textContent = '';
-                const experiences = Array.isArray(data.experience)
-                    ? data.experience.filter((item) => item && typeof item === 'object')
-                    : [];
-                if (experiences.length > 0) {
-                    experiences.forEach((item) => {
-                        const card = document.createElement('div');
-                        card.className = 'resume-record-card';
-
-                        const header = document.createElement('div');
-                        header.className = 'resume-record-header';
-                        const title = document.createElement('span');
-                        title.className = 'resume-record-title';
-                        const role = typeof item.role === 'string' && item.role.trim() ? item.role.trim() : 'Role not specified';
-                        const company = typeof item.company === 'string' && item.company.trim() ? item.company.trim() : 'Company not specified';
-                        title.textContent = `${role} — ${company}`;
-                        const meta = document.createElement('span');
-                        meta.className = 'resume-record-meta';
-                        meta.textContent = typeof item.duration === 'string' && item.duration.trim() ? item.duration.trim() : 'Duration not specified';
-                        header.appendChild(title);
-                        header.appendChild(meta);
-                        card.appendChild(header);
-
-                        if (item.needs_review === true) {
-                            const reviewBox = document.createElement('div');
-                            reviewBox.className = 'resume-record-review';
-
-                            const reviewBadge = document.createElement('div');
-                            reviewBadge.className = 'resume-record-review-badge';
-                            reviewBadge.textContent = '\u26A0 Needs Review';
-                            reviewBox.appendChild(reviewBadge);
-
-                            if (typeof item.review_reason === 'string' && item.review_reason.trim()) {
-                                const reviewReason = document.createElement('div');
-                                reviewReason.className = 'resume-record-review-reason';
-                                reviewReason.textContent = item.review_reason.trim();
-                                reviewBox.appendChild(reviewReason);
-                            }
-
-                            card.appendChild(reviewBox);
-                        }
-
-                        appendSubblockList(card, 'Responsibilities', item.responsibilities, 'No responsibilities listed.');
-                        appendSubblockChips(card, 'Technologies', item.technologies, 'No technologies listed.', '');
-                        appendSubblockList(card, 'Metrics', item.metrics, 'No metrics reported.');
-                        expListEl.appendChild(card);
-                    });
-                    expListEl.hidden = false;
-                    if (expEmptyEl) expEmptyEl.hidden = true;
-                } else {
-                    expListEl.hidden = true;
-                    if (expEmptyEl) expEmptyEl.hidden = false;
-                }
-            }
-
-            // D. Projects
-            const projListEl = document.getElementById('resume_projects_list');
-            const projEmptyEl = document.getElementById('resume_projects_empty');
-            if (projListEl) {
-                projListEl.textContent = '';
-                const projects = Array.isArray(data.projects)
-                    ? data.projects.filter((item) => item && typeof item === 'object')
-                    : [];
-                if (projects.length > 0) {
-                    projects.forEach((item) => {
-                        const card = document.createElement('div');
-                        card.className = 'resume-record-card';
-
-                        const header = document.createElement('div');
-                        header.className = 'resume-record-header';
-                        const title = document.createElement('span');
-                        title.className = 'resume-record-title';
-                        title.textContent = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'Untitled Project';
-                        const meta = document.createElement('span');
-                        meta.className = 'resume-record-meta';
-                        meta.textContent = typeof item.domain === 'string' && item.domain.trim() ? item.domain.trim() : 'Domain not specified';
-                        header.appendChild(title);
-                        header.appendChild(meta);
-                        card.appendChild(header);
-
-                        appendSubblockChips(card, 'Technologies', item.technologies, 'No technologies listed.', 'resume-skill-chip--project');
-                        appendSubblockList(card, 'Contributions', item.contributions, 'No contributions listed.');
-                        appendSubblockList(card, 'Metrics', item.metrics, 'No metrics reported.');
-                        projListEl.appendChild(card);
-                    });
-                    projListEl.hidden = false;
-                    if (projEmptyEl) projEmptyEl.hidden = true;
-                } else {
-                    projListEl.hidden = true;
-                    if (projEmptyEl) projEmptyEl.hidden = false;
-                }
-            }
-
-            // E. Achievements
-            const achListEl = document.getElementById('resume_achievements_list');
-            const achEmptyEl = document.getElementById('resume_achievements_empty');
-            if (achListEl) {
-                achListEl.textContent = '';
-                const achievements = cleanStringArray(data.achievements);
-                if (achievements.length > 0) {
-                    achievements.forEach((ach) => {
-                        const li = document.createElement('li');
-                        li.textContent = ach;
-                        achListEl.appendChild(li);
-                    });
-                    achListEl.hidden = false;
-                    if (achEmptyEl) achEmptyEl.hidden = true;
-                } else {
-                    achListEl.hidden = true;
-                    if (achEmptyEl) achEmptyEl.hidden = false;
-                }
-            }
-
-            // F. Interview Context
-            const ctx = data.interview_context && typeof data.interview_context === 'object' ? data.interview_context : {};
-            setTextField('resume_ctx_experience_level', ctx.experience_level);
-            renderSkillChips('resume_ctx_primary_domains', 'resume_ctx_primary_domains_empty', ctx.primary_domains, '');
-            renderSkillChips('resume_ctx_strongest_skills', 'resume_ctx_strongest_skills_empty', ctx.strongest_skills, '');
-            renderSkillChips('resume_ctx_interview_focus', 'resume_ctx_interview_focus_empty', ctx.interview_focus, 'resume-skill-chip--project');
-
-            resumeAnalysisPanel.hidden = false;
-        }
 
         function validateResumeFile(file) {
             if (!file) return 'Please select a resume file to upload.';
@@ -412,7 +271,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
         function handleResumeFileSelection(file) {
             setResumeStatus('', null);
-            resetResumeResults();
+            // resetResumeResults();
             if (!file) {
                 selectedResumeFile = null;
                 if (resumeFilenameEl) resumeFilenameEl.textContent = 'No file selected';
@@ -487,50 +346,95 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             });
         });
 
+           
         if (resumeBtn && resumeInput) {
             resumeBtn.addEventListener('click', async () => {
                 if (isResumeUploading) return;
+
                 setResumeStatus('', null);
-                resetResumeResults();
-                const file = selectedResumeFile || (resumeInput.files && resumeInput.files[0]) || null;
+
+                const file = selectedResumeFile ||
+                    (resumeInput.files && resumeInput.files[0]) || null;
+
                 const validationError = validateResumeFile(file);
+
                 if (validationError) {
                     setResumeStatus(validationError, 'error');
                     return;
                 }
-                if (resumeFilenameEl) resumeFilenameEl.textContent = file.name;
+
+                if (resumeFilenameEl) {
+                    resumeFilenameEl.textContent = file.name;
+                }
+
                 isResumeUploading = true;
                 resumeBtn.disabled = true;
                 resumeBtn.classList.add('is-loading');
-                resumeBtn.textContent = 'Analyzing...';
-                setResumeStatus('Uploading and analyzing resume...', null);
+                resumeBtn.textContent = 'Uploading...';
+
+                setResumeStatus('Uploading and processing your resume...', null);
+
                 const form = new FormData();
                 form.append('file', file);
+
                 try {
                     const res = await fetch('/interview/upload-resume', {
                         method: 'POST',
                         body: form
                     });
+
                     let data = null;
-                    try { data = await res.json(); } catch (_) {}
+                    try {
+                        data = await res.json();
+                    } catch (_) {}
+
                     if (!res.ok) {
-                        const errMsg = (data && data.detail) ? data.detail : `Error ${res.status}`;
+                        const errMsg = (data && data.detail)
+                            ? data.detail
+                            : `Error ${res.status}`;
+
                         setResumeStatus(`Upload failed: ${errMsg}`, 'error');
-                    } else if (!data || typeof data !== 'object' || typeof data.status !== 'string') {
-                        setResumeStatus('Invalid response from resume analysis service.', 'error');
+
+                    } else if (
+                        !data ||
+                        typeof data !== 'object' ||
+                        typeof data.status !== 'string'
+                    ) {
+                        setResumeStatus(
+                            'Invalid response from resume processing service.',
+                            'error'
+                        );
+
                     } else {
                         const statusVal = data.status.trim().toLowerCase();
+
                         if (statusVal === 'invalid') {
-                            setResumeStatus('Resume validation failed: uploaded document is not a valid resume.', 'error');
+                            setResumeStatus(
+                                'Resume validation failed. Please upload a valid resume.',
+                                'error'
+                            );
                         } else if (statusVal === 'needs_review') {
-                            setResumeStatus('Resume analyzed (needs review).', 'success');
+                            setResumeStatus(
+                                'Resume uploaded and processed successfully. Some details may need review.',
+                                'success'
+                            );
                         } else {
-                            setResumeStatus('Resume analyzed successfully.', 'success');
+                            setResumeStatus(
+                                'Resume uploaded successfully!',
+                                'success'
+                            );
                         }
-                        renderResumeAnalysis(data);
+
+                        // Do not render or display the extracted JSON.
+                        // Backend processing remains unchanged.
                     }
+
                 } catch (e) {
-                    setResumeStatus(`Network error: ${e && e.message ? e.message : e}`, 'error');
+                    setResumeStatus(
+                        `Network error: ${e && e.message ? e.message : e}`,
+                        'error'
+                    );
+
                 } finally {
                     isResumeUploading = false;
                     resumeBtn.disabled = false;
@@ -539,6 +443,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 }
             });
         }
+
+        
 
     });
 
@@ -706,6 +612,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             }
 
             if (pendingAuthAction) {
+                trackRaceEvent('signin_completed');
                 runPendingAuthAction();
             } else if (checkFirstTime && (!user.education || !user.skills)) {
                 openProfileModal();
@@ -756,6 +663,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 sidebarBadge.style.display = 'flex';
                 const sidebarName = document.getElementById('sidebar_profile_name');
                 if (sidebarName) sidebarName.textContent = user.name || user.email || 'Candidate';
+                const syncedLabel = document.getElementById('sidebar_synced_label');
+                if (syncedLabel) syncedLabel.hidden = false;
                 const sidebarInitials = document.getElementById('sidebar_user_initials');
                 if (sidebarInitials) sidebarInitials.textContent = initials;
             }
@@ -787,11 +696,14 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             localStorage.removeItem('career_bot_user_email');
             localStorage.removeItem('career_bot_user_pic');
             localStorage.removeItem('career_bot_session_id');
+            sessionStorage.removeItem('hkd_pending_prompt');
 
             const sidebarName = document.getElementById('sidebar_profile_name');
-            if (sidebarName) sidebarName.textContent = 'Candidate';
+            if (sidebarName) sidebarName.textContent = 'Guest';
             const sidebarInitials = document.getElementById('sidebar_user_initials');
-            if (sidebarInitials) sidebarInitials.textContent = 'CA';
+            if (sidebarInitials) sidebarInitials.textContent = '';
+            const syncedLabel = document.getElementById('sidebar_synced_label');
+            if (syncedLabel) syncedLabel.hidden = true;
 
             const ctxName = document.getElementById('ctx_user_name');
             if (ctxName) ctxName.textContent = '[Not set]';
@@ -820,43 +732,50 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             startNewSession();
         }
 
+        let _lastModalFocus = null;
+        function loadGoogleIdentityScript() {
+            if (window.google?.accounts?.id || document.getElementById('gsi_client_script')) return;
+            const s = document.createElement('script');
+            s.id = 'gsi_client_script';
+            s.src = 'https://accounts.google.com/gsi/client';
+            s.async = true;
+            s.defer = true;
+            s.onload = () => { if (googleClientId) waitForGoogleIdentity(); };
+            s.onerror = () => {
+                const slot = document.getElementById('modal_google_btn_slot');
+                if (slot) slot.textContent = "Sign-in couldn't load. Disable your ad blocker or try again.";
+            };
+            document.head.appendChild(s);
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+            const loginBtn = document.getElementById('btn_login_trigger');
+            if (loginBtn) {
+                loginBtn.addEventListener('pointerenter', loadGoogleIdentityScript, { once: true });
+                loginBtn.addEventListener('focus', loadGoogleIdentityScript, { once: true });
+            }
+        });
+
         function openAuthModal() {
-            document.getElementById('auth_modal_overlay').classList.add('open');
-            // Show 1-click Dev Login button only on localhost / 127.0.0.1
-            const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-            const devBox = document.getElementById('dev_mock_login_box');
-            if (devBox) devBox.style.display = isLocal ? 'block' : 'none';
+            _lastModalFocus = document.activeElement;
+            const overlay = document.getElementById('auth_modal_overlay');
+            if (overlay) overlay.classList.add('open');
+            trackRaceEvent('signin_shown');
+            loadGoogleIdentityScript();
             if (googleClientId) waitForGoogleIdentity();
         }
 
-        function devMockLogin() {
-            localStorage.setItem('career_bot_user_id', 'test-user-id');
-            localStorage.setItem('career_bot_user_name', 'Local Tester');
-            localStorage.setItem('career_bot_user_email', 'tester@example.com');
-            localStorage.setItem('career_bot_token', 'test-user-id:tester@example.com:9999999999:mock_sig');
-            currentUserId = 'test-user-id';
-            currentUserToken = 'test-user-id:tester@example.com:9999999999:mock_sig';
-            closeAuthModal();
-            updateAuthUI({
-                id: 'test-user-id',
-                name: 'Local Tester',
-                email: 'tester@example.com',
-                access_token: currentUserToken
-            });
-            if (window.location.pathname === '/consultation') {
-                location.reload();
-            } else {
-                openConsultation();
-            }
-        }
-
         function closeAuthModal() {
-            document.getElementById('auth_modal_overlay').classList.remove('open');
+            const overlay = document.getElementById('auth_modal_overlay');
+            if (overlay) overlay.classList.remove('open');
+            if (_lastModalFocus && typeof _lastModalFocus.focus === 'function') _lastModalFocus.focus();
+            _lastModalFocus = null;
         }
 
         /* ===== PROFILE MODAL ===== */
         function openProfileModal() {
             if (!requireAuthentication(openProfileModal)) return;
+            _lastModalFocus = document.activeElement;
+            trackRaceEvent('profile_started');
             const overlay = document.getElementById('profile_modal_overlay');
             if (overlay) overlay.classList.add('open');
             if (currentUserId) {
@@ -988,6 +907,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         function startNewSession() {
             currentSessionId = null;
             localStorage.removeItem('career_bot_session_id');
+            sessionStorage.removeItem('hkd_pending_prompt');
             // Reset job pagination counters so new session gets a fresh 4+2+2 quota
             _jobPageState.allJobs = [];
             _jobPageState.visibleCount = 0;
@@ -1477,6 +1397,7 @@ async function startRaceAttempt() {
         function openRoadmapModal(jobId) {
             const job = _jobRegistry[jobId];
             if (!job) { console.warn('Roadmap: job not found for id', jobId); return; }
+            trackRaceEvent('roadmap_opened', { title: job.title || '' });
             const title = job.title || 'Role';
             const guide = Array.isArray(job.prep_guide) ? job.prep_guide : [];
 
@@ -1574,11 +1495,30 @@ async function startRaceAttempt() {
             if (target) target.scrollIntoView({ behavior: 'smooth' });
         }
 
+        let _submittingMessage = false;
         async function submitMessage() {
-            if (!requireAuthentication(submitMessage)) return;
+            if (_submittingMessage) return;
             const inputEl = document.getElementById('user_input_field');
-            const text = inputEl.value.trim();
+            const pendingText = inputEl ? inputEl.value.trim() : '';
+            if (!currentUserId && pendingText) {
+                sessionStorage.setItem('hkd_pending_prompt', JSON.stringify({ text: pendingText, ts: Date.now() }));
+            }
+            if (!requireAuthentication(submitMessage)) return;
+            let savedPrompt = '';
+            try {
+                const raw = sessionStorage.getItem('hkd_pending_prompt');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.text && (Date.now() - (parsed.ts || 0)) <= 30 * 60 * 1000) {
+                        savedPrompt = parsed.text;
+                    }
+                }
+            } catch {}
+            const text = (inputEl ? inputEl.value.trim() : '') || savedPrompt.trim();
             if (!text) return;
+            sessionStorage.removeItem('hkd_pending_prompt');
+            _submittingMessage = true;
+            if (!currentSessionId) trackRaceEvent('first_message_sent');
 
             inputEl.value = '';
             renderUserMessage(text);
@@ -1622,6 +1562,7 @@ async function startRaceAttempt() {
                 renderAssistantMessage(errMsg, { daily_limit_reached: true });
                 scrollStreamToBottom();
             } finally {
+                _submittingMessage = false;
                 sendBtn.disabled = false;
                 document.getElementById('user_input_field').focus();
             }
@@ -1664,6 +1605,7 @@ async function startRaceAttempt() {
 
             let jobsHtml = '';
             if (hasOpenJobs) {
+                if (!isHistoryReplay) trackRaceEvent('results_viewed', { count: extra.open_jobs.length });
                 // ── Client-side pagination (4 → +2 → +2 → limit message) ──────────────
                 // Register every job in the registry keyed by a stable id so the
                 // roadmap button can look up the full object without JSON-in-HTML tricks.
@@ -1806,17 +1748,6 @@ async function startRaceAttempt() {
             }
         }
 
-        function toggleMobileContextPanel() {
-            const panel = document.getElementById('consultation_right_panel');
-            const backdrop = document.getElementById('context_backdrop_overlay');
-            if (panel) {
-                const isOpen = panel.classList.toggle('mobile-open');
-                if (backdrop) {
-                    backdrop.classList.toggle('active', isOpen);
-                }
-            }
-        }
-
         function toggleSiteMobileNav() {
             const nav = document.getElementById('site_nav_links');
             const overlay = document.getElementById('site_nav_drawer_overlay');
@@ -1839,22 +1770,18 @@ async function startRaceAttempt() {
             document.body.style.overflow = '';
         }
 
-        // Close drawers on Escape key
+        // Close drawers and modals on Escape key
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 closeMockInterviewModal();
                 closeSiteMobileNav();
+                if (document.getElementById('auth_modal_overlay')?.classList.contains('open')) closeAuthModal();
+                if (document.getElementById('profile_modal_overlay')?.classList.contains('open')) closeProfileModal();
                 const rail = document.getElementById('consultation_left_rail');
                 const railBackdrop = document.getElementById('sidebar_backdrop_overlay');
                 if (rail && rail.classList.contains('mobile-open')) {
                     rail.classList.remove('mobile-open');
                     if (railBackdrop) railBackdrop.classList.remove('active');
-                }
-                const panel = document.getElementById('consultation_right_panel');
-                const panelBackdrop = document.getElementById('context_backdrop_overlay');
-                if (panel && panel.classList.contains('mobile-open')) {
-                    panel.classList.remove('mobile-open');
-                    if (panelBackdrop) panelBackdrop.classList.remove('active');
                 }
             }
         });
@@ -1899,11 +1826,9 @@ async function startRaceAttempt() {
         function _buildLimitBanner() {
             if (['localhost', '127.0.0.1'].includes(window.location.hostname)) return '';
             return `<div class="daily-limit-banner">
-                <span class="limit-emoji">🌙</span>
+                <span class="limit-emoji">😅</span>
                 <div class="limit-text">
-                    <strong>Oops! You've explored all today's opportunities!</strong><br>
-                    Your next batch of opportunities will be ready tomorrow.<br>
-                    Come back and discover more!
+                    <strong>Oops! You've explored all today's opportunities!</strong> Your next batch will be ready tomorrow — come back and discover more!
                 </div>
             </div>`;
         }
