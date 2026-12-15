@@ -20,7 +20,7 @@ from services.response_cache import (
     reserve_daily_fresh_request,
     rollback_daily_fresh_request,
     save_cached_response,
-    DAILY_FRESH_REQUEST_LIMIT,
+    get_daily_fresh_limit,
 )
 
 from typing import List, Optional
@@ -449,6 +449,9 @@ async def multi_turn_chat(chat_request: schemas.MultiTurnChatRequest, http_reque
                     user_profile=profile_dict,
                     target_job_count=target_job_count
                 )
+            if llm_result is None:
+                rollback_daily_fresh_request(db, models.DailyAIUsage, effective_user_id)
+                raise HTTPException(status_code=503, detail="Career advisor is temporarily unavailable. Please try again.")
             if cache_key:
                 save_cached_response(db, models.LLMResponseCache, cache_key, llm_result)
         except Exception as e:
@@ -493,7 +496,7 @@ async def multi_turn_chat(chat_request: schemas.MultiTurnChatRequest, http_reque
 
     db.commit()
 
-    remaining_requests = max(0, DAILY_FRESH_REQUEST_LIMIT - current_fresh_count)
+    remaining_requests = max(0, get_daily_fresh_limit() - current_fresh_count)
     daily_limit_reached = False if is_admin else (remaining_requests == 0)
     openings_today = 4 if current_fresh_count == 1 else (6 if current_fresh_count == 2 else (8 if current_fresh_count >= 3 else len(structured_jobs)))
 

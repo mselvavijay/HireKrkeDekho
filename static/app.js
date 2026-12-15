@@ -297,6 +297,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             }
 
             if (pendingAuthAction) {
+                trackRaceEvent('signin_completed');
                 runPendingAuthAction();
             } else if (checkFirstTime && (!user.education || !user.skills)) {
                 openProfileModal();
@@ -346,6 +347,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 sidebarBadge.style.display = 'flex';
                 const sidebarName = document.getElementById('sidebar_profile_name');
                 if (sidebarName) sidebarName.textContent = user.name || user.email || 'Candidate';
+                const syncedLabel = document.getElementById('sidebar_synced_label');
+                if (syncedLabel) syncedLabel.hidden = false;
                 const sidebarInitials = document.getElementById('sidebar_user_initials');
                 if (sidebarInitials) sidebarInitials.textContent = initials;
             }
@@ -377,11 +380,14 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             localStorage.removeItem('career_bot_user_email');
             localStorage.removeItem('career_bot_user_pic');
             localStorage.removeItem('career_bot_session_id');
+            sessionStorage.removeItem('hkd_pending_prompt');
 
             const sidebarName = document.getElementById('sidebar_profile_name');
-            if (sidebarName) sidebarName.textContent = 'Candidate';
+            if (sidebarName) sidebarName.textContent = 'Guest';
             const sidebarInitials = document.getElementById('sidebar_user_initials');
-            if (sidebarInitials) sidebarInitials.textContent = 'CA';
+            if (sidebarInitials) sidebarInitials.textContent = '';
+            const syncedLabel = document.getElementById('sidebar_synced_label');
+            if (syncedLabel) syncedLabel.hidden = true;
 
             const ctxName = document.getElementById('ctx_user_name');
             if (ctxName) ctxName.textContent = '[Not set]';
@@ -407,43 +413,50 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             startNewSession();
         }
 
+        let _lastModalFocus = null;
+        function loadGoogleIdentityScript() {
+            if (window.google?.accounts?.id || document.getElementById('gsi_client_script')) return;
+            const s = document.createElement('script');
+            s.id = 'gsi_client_script';
+            s.src = 'https://accounts.google.com/gsi/client';
+            s.async = true;
+            s.defer = true;
+            s.onload = () => { if (googleClientId) waitForGoogleIdentity(); };
+            s.onerror = () => {
+                const slot = document.getElementById('modal_google_btn_slot');
+                if (slot) slot.textContent = "Sign-in couldn't load. Disable your ad blocker or try again.";
+            };
+            document.head.appendChild(s);
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+            const loginBtn = document.getElementById('btn_login_trigger');
+            if (loginBtn) {
+                loginBtn.addEventListener('pointerenter', loadGoogleIdentityScript, { once: true });
+                loginBtn.addEventListener('focus', loadGoogleIdentityScript, { once: true });
+            }
+        });
+
         function openAuthModal() {
-            document.getElementById('auth_modal_overlay').classList.add('open');
-            // Show 1-click Dev Login button only on localhost / 127.0.0.1
-            const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-            const devBox = document.getElementById('dev_mock_login_box');
-            if (devBox) devBox.style.display = isLocal ? 'block' : 'none';
+            _lastModalFocus = document.activeElement;
+            const overlay = document.getElementById('auth_modal_overlay');
+            if (overlay) overlay.classList.add('open');
+            trackRaceEvent('signin_shown');
+            loadGoogleIdentityScript();
             if (googleClientId) waitForGoogleIdentity();
         }
 
-        function devMockLogin() {
-            localStorage.setItem('career_bot_user_id', 'test-user-id');
-            localStorage.setItem('career_bot_user_name', 'Local Tester');
-            localStorage.setItem('career_bot_user_email', 'tester@example.com');
-            localStorage.setItem('career_bot_token', 'test-user-id:tester@example.com:9999999999:mock_sig');
-            currentUserId = 'test-user-id';
-            currentUserToken = 'test-user-id:tester@example.com:9999999999:mock_sig';
-            closeAuthModal();
-            updateAuthUI({
-                id: 'test-user-id',
-                name: 'Local Tester',
-                email: 'tester@example.com',
-                access_token: currentUserToken
-            });
-            if (window.location.pathname === '/consultation') {
-                location.reload();
-            } else {
-                openConsultation();
-            }
-        }
-
         function closeAuthModal() {
-            document.getElementById('auth_modal_overlay').classList.remove('open');
+            const overlay = document.getElementById('auth_modal_overlay');
+            if (overlay) overlay.classList.remove('open');
+            if (_lastModalFocus && typeof _lastModalFocus.focus === 'function') _lastModalFocus.focus();
+            _lastModalFocus = null;
         }
 
         /* ===== PROFILE MODAL ===== */
         function openProfileModal() {
             if (!requireAuthentication(openProfileModal)) return;
+            _lastModalFocus = document.activeElement;
+            trackRaceEvent('profile_started');
             const overlay = document.getElementById('profile_modal_overlay');
             if (overlay) overlay.classList.add('open');
             if (currentUserId) {
@@ -575,6 +588,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         function startNewSession() {
             currentSessionId = null;
             localStorage.removeItem('career_bot_session_id');
+            sessionStorage.removeItem('hkd_pending_prompt');
             // Reset job pagination counters so new session gets a fresh 4+2+2 quota
             _jobPageState.allJobs = [];
             _jobPageState.visibleCount = 0;
@@ -1020,6 +1034,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         function openRoadmapModal(jobId) {
             const job = _jobRegistry[jobId];
             if (!job) { console.warn('Roadmap: job not found for id', jobId); return; }
+            trackRaceEvent('roadmap_opened', { title: job.title || '' });
             const title = job.title || 'Role';
             const guide = Array.isArray(job.prep_guide) ? job.prep_guide : [];
 
@@ -1117,11 +1132,30 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             if (target) target.scrollIntoView({ behavior: 'smooth' });
         }
 
+        let _submittingMessage = false;
         async function submitMessage() {
-            if (!requireAuthentication(submitMessage)) return;
+            if (_submittingMessage) return;
             const inputEl = document.getElementById('user_input_field');
-            const text = inputEl.value.trim();
+            const pendingText = inputEl ? inputEl.value.trim() : '';
+            if (!currentUserId && pendingText) {
+                sessionStorage.setItem('hkd_pending_prompt', JSON.stringify({ text: pendingText, ts: Date.now() }));
+            }
+            if (!requireAuthentication(submitMessage)) return;
+            let savedPrompt = '';
+            try {
+                const raw = sessionStorage.getItem('hkd_pending_prompt');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.text && (Date.now() - (parsed.ts || 0)) <= 30 * 60 * 1000) {
+                        savedPrompt = parsed.text;
+                    }
+                }
+            } catch {}
+            const text = (inputEl ? inputEl.value.trim() : '') || savedPrompt.trim();
             if (!text) return;
+            sessionStorage.removeItem('hkd_pending_prompt');
+            _submittingMessage = true;
+            if (!currentSessionId) trackRaceEvent('first_message_sent');
 
             inputEl.value = '';
             renderUserMessage(text);
@@ -1165,6 +1199,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 renderAssistantMessage(errMsg, { daily_limit_reached: true });
                 scrollStreamToBottom();
             } finally {
+                _submittingMessage = false;
                 sendBtn.disabled = false;
                 document.getElementById('user_input_field').focus();
             }
@@ -1207,6 +1242,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
             let jobsHtml = '';
             if (hasOpenJobs) {
+                if (!isHistoryReplay) trackRaceEvent('results_viewed', { count: extra.open_jobs.length });
                 // ── Client-side pagination (4 → +2 → +2 → limit message) ──────────────
                 // Register every job in the registry keyed by a stable id so the
                 // roadmap button can look up the full object without JSON-in-HTML tricks.
@@ -1349,17 +1385,6 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             }
         }
 
-        function toggleMobileContextPanel() {
-            const panel = document.getElementById('consultation_right_panel');
-            const backdrop = document.getElementById('context_backdrop_overlay');
-            if (panel) {
-                const isOpen = panel.classList.toggle('mobile-open');
-                if (backdrop) {
-                    backdrop.classList.toggle('active', isOpen);
-                }
-            }
-        }
-
         function toggleSiteMobileNav() {
             const nav = document.getElementById('site_nav_links');
             const overlay = document.getElementById('site_nav_drawer_overlay');
@@ -1382,21 +1407,17 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             document.body.style.overflow = '';
         }
 
-        // Close drawers on Escape key
+        // Close drawers and modals on Escape key
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 closeSiteMobileNav();
+                if (document.getElementById('auth_modal_overlay')?.classList.contains('open')) closeAuthModal();
+                if (document.getElementById('profile_modal_overlay')?.classList.contains('open')) closeProfileModal();
                 const rail = document.getElementById('consultation_left_rail');
                 const railBackdrop = document.getElementById('sidebar_backdrop_overlay');
                 if (rail && rail.classList.contains('mobile-open')) {
                     rail.classList.remove('mobile-open');
                     if (railBackdrop) railBackdrop.classList.remove('active');
-                }
-                const panel = document.getElementById('consultation_right_panel');
-                const panelBackdrop = document.getElementById('context_backdrop_overlay');
-                if (panel && panel.classList.contains('mobile-open')) {
-                    panel.classList.remove('mobile-open');
-                    if (panelBackdrop) panelBackdrop.classList.remove('active');
                 }
             }
         });

@@ -1,5 +1,7 @@
 import hashlib
+import os
 import json
+import logging
 import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Optional
@@ -48,7 +50,17 @@ def save_cached_response(db, cache_model, cache_key: str, response: Dict[str, An
     entry = cache_model(cache_key=cache_key, response_payload=json.dumps(response), expires_at=now + CACHE_TTL)
     db.add(entry)
     db.commit()
-DAILY_FRESH_REQUEST_LIMIT = 3
+def get_daily_fresh_limit() -> int:
+    raw = os.getenv("FREE_DAILY_FRESH_LIMIT", "3")
+    try:
+        val = int(raw)
+    except (ValueError, TypeError):
+        val = 3
+    return max(1, min(10, val))
+
+
+DAILY_FRESH_REQUEST_LIMIT = get_daily_fresh_limit()
+logging.getLogger(__name__).info("FREE_DAILY_FRESH_LIMIT=%s", DAILY_FRESH_REQUEST_LIMIT)
 CONVERSATION_RETENTION_DAYS = 30
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -66,7 +78,7 @@ def get_daily_fresh_requests_count(db, usage_model, user_id: Optional[str]) -> i
 
 def can_make_fresh_request(db, usage_model, user_id: Optional[str]) -> bool:
     """Check if candidate has not exceeded their 3 fresh AI consultations for the day."""
-    return get_daily_fresh_requests_count(db, usage_model, user_id) < DAILY_FRESH_REQUEST_LIMIT
+    return get_daily_fresh_requests_count(db, usage_model, user_id) < get_daily_fresh_limit()
 
 def get_target_job_count(fresh_requests_used: int, session_jobs_count: Optional[int] = None) -> int:
     """
@@ -76,7 +88,7 @@ def get_target_job_count(fresh_requests_used: int, session_jobs_count: Optional[
     - 3rd request (2nd 'Show more', 2 used prior): 2 additional job openings
     Total: 8 job openings per candidate per day across 3 requests.
     """
-    if fresh_requests_used >= DAILY_FRESH_REQUEST_LIMIT:
+    if fresh_requests_used >= get_daily_fresh_limit():
         return 0
     if session_jobs_count is not None:
         if session_jobs_count == 0:
@@ -121,7 +133,7 @@ def reserve_daily_fresh_request(db, usage_model, user_id: Optional[str]) -> bool
         .where(
             usage_model.user_id == user_id,
             usage_model.usage_date == today,
-            usage_model.fresh_requests < DAILY_FRESH_REQUEST_LIMIT
+            usage_model.fresh_requests < get_daily_fresh_limit()
         )
         .values(fresh_requests=usage_model.fresh_requests + 1)
     )

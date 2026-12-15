@@ -18,11 +18,24 @@ from services.auth_token_service import create_access_token
 class TestFreeTierAndRetention(unittest.TestCase):
 
     def setUp(self):
+        import os
+        self._old_limit = os.environ.get("FREE_DAILY_FRESH_LIMIT")
+        os.environ["FREE_DAILY_FRESH_LIMIT"] = "3"
         init_db()
         self.db = SessionLocal()
+        self.db.query(models.DailyAIUsage).delete()
+        self.db.commit()
 
     def tearDown(self):
+        import os
         self.db.close()
+        if self._old_limit is None:
+            os.environ.pop("FREE_DAILY_FRESH_LIMIT", None)
+        else:
+            os.environ["FREE_DAILY_FRESH_LIMIT"] = self._old_limit
+
+    def test_engine_is_sqlite(self):
+        self.assertTrue(str(engine.url).startswith("sqlite"), f"Expected sqlite engine, got {engine.url}")
 
     def test_target_job_counts_and_daily_limit(self):
         """
@@ -91,43 +104,109 @@ class TestFreeTierAndRetention(unittest.TestCase):
 
     def test_daily_limit_bot_response(self):
         """Verify that when daily limit is reached, bot responds with 'Daily limit reached. Come back tomorrow for new openings.'"""
+        import os
+        import uuid
+        from unittest.mock import patch
         from fastapi.testclient import TestClient
         from app import app
-        from services.response_cache import get_today_ist
-        
+        from services.response_cache import get_today_ist, get_daily_fresh_limit
+
+        old_vercel = os.environ.get("VERCEL")
+        os.environ["VERCEL"] = "1"
+
         client = TestClient(app)
         test_user = models.UserProfile(
             name="Limit Test Candidate",
-            email=f"limit_{int(datetime.now().timestamp())}@example.com"
+            email=f"limit_{uuid.uuid4().hex[:8]}@example.com"
         )
         self.db.add(test_user)
         self.db.commit()
         self.db.refresh(test_user)
 
-        # Mark user as having used all 3 requests today
-        today = get_today_ist()
-        usage = models.DailyAIUsage(user_id=test_user.id, usage_date=today, fresh_requests=3)
-        self.db.add(usage)
+        mock_turn = {"is_relevant": True, "needs_job_search": True, "reply": "Mocked", "open_jobs": []}
+        try:
+            # Mark user as having used all daily requests
+            today = get_today_ist()
+            usage = models.DailyAIUsage(user_id=test_user.id, usage_date=today, fresh_requests=get_daily_fresh_limit())
+            self.db.add(usage)
+            self.db.commit()
+
+            # Send request with Bearer token (required by /chat)
+            token = create_access_token(test_user.id, test_user.email)
+            with patch("routers.career.analyze_conversation_turn", return_value=mock_turn), \
+                 patch("routers.career.analyze_show_more", return_value=mock_turn):
+                res = client.post("/chat", json={
+                    "user_input": "Suggest backend developer jobs"
+                }, headers={"Authorization": f"Bearer {token}"})
+            self.assertEqual(res.status_code, 200)
+            data = res.json()
+            self.assertEqual(data["message"], "Daily limit reached. Come back tomorrow for new openings.")
+            self.assertEqual(len(data["open_jobs"]), 0)
+            self.assertTrue(data["daily_limit_reached"])
+            self.assertEqual(data["remaining_requests"], 0)
+
+            # Cleanup
+            self.db.query(models.DailyAIUsage).filter_by(user_id=test_user.id).delete()
+            self.db.query(models.ChatMessage).filter_by(session_id=data["session_id"]).delete()
+            self.db.query(models.ConversationSession).filter_by(id=data["session_id"]).delete()
+            self.db.delete(test_user)
+            self.db.commit()
+        finally:
+            if old_vercel is None:
+                os.environ.pop("VERCEL", None)
+            else:
+                os.environ["VERCEL"] = old_vercel
+            self.db.query(models.DailyAIUsage).filter_by(user_id=test_user.id).delete()
+            self.db.commit()
+
+    def test_get_daily_fresh_limit_bad_value(self):
+        import os
+        from services.response_cache import get_daily_fresh_limit
+        old = os.environ.get("FREE_DAILY_FRESH_LIMIT")
+        try:
+            os.environ["FREE_DAILY_FRESH_LIMIT"] = "not-an-int"
+            self.assertEqual(get_daily_fresh_limit(), 3)
+            os.environ["FREE_DAILY_FRESH_LIMIT"] = "0"
+            self.assertEqual(get_daily_fresh_limit(), 1)
+            os.environ["FREE_DAILY_FRESH_LIMIT"] = "99"
+            self.assertEqual(get_daily_fresh_limit(), 10)
+        finally:
+            if old is None:
+                os.environ.pop("FREE_DAILY_FRESH_LIMIT", None)
+            else:
+                os.environ["FREE_DAILY_FRESH_LIMIT"] = old
+
+    def test_none_llm_result_refunds_quota_and_returns_friendly_error(self):
+        """Verify that a None result from LLM refunds reserved quota and returns 503."""
+        import uuid
+        from unittest.mock import patch
+        from fastapi.testclient import TestClient
+        from app import app
+        from services.response_cache import get_daily_fresh_requests_count
+
+        client = TestClient(app)
+        test_user = models.UserProfile(
+            name="None LLM Candidate",
+            email=f"nonellm_{uuid.uuid4().hex[:8]}@example.com"
+        )
+        self.db.add(test_user)
         self.db.commit()
-
-        # Send request with Bearer token (required by /chat)
+        self.db.refresh(test_user)
         token = create_access_token(test_user.id, test_user.email)
-        res = client.post("/chat", json={
-            "user_input": "Show more job openings",
-            "user_id": test_user.id
-        }, headers={"Authorization": f"Bearer {token}"})
-        self.assertEqual(res.status_code, 200)
-        data = res.json()
-        self.assertEqual(data["message"], "Daily limit reached. Come back tomorrow for new openings.")
-        self.assertEqual(len(data["open_jobs"]), 0)
-        self.assertTrue(data["daily_limit_reached"])
-        self.assertEqual(data["remaining_requests"], 0)
-
-        # Cleanup
-        self.db.query(models.DailyAIUsage).filter_by(user_id=test_user.id).delete()
-        self.db.query(models.ChatMessage).filter_by(session_id=data["session_id"]).delete()
-        self.db.query(models.ConversationSession).filter_by(id=data["session_id"]).delete()
-        self.db.delete(test_user)
+        try:
+            with patch("routers.career.analyze_conversation_turn", return_value=None), \
+                 patch("routers.career.analyze_show_more", return_value=None):
+                res = client.post("/chat", json={
+                    "user_input": f"Unique prompt {uuid.uuid4().hex[:8]}"
+                }, headers={"Authorization": f"Bearer {token}"})
+            self.assertEqual(res.status_code, 503)
+            self.assertIn("temporarily unavailable", res.json()["detail"].lower())
+            self.assertEqual(get_daily_fresh_requests_count(self.db, models.DailyAIUsage, test_user.id), 0)
+        finally:
+            self.db.query(models.DailyAIUsage).filter_by(user_id=test_user.id).delete()
+            self.db.query(models.ConversationSession).filter_by(user_id=test_user.id).delete()
+            self.db.delete(test_user)
+            self.db.commit()
         self.db.commit()
 
     def test_30_day_retention_and_permanent_profiles(self):
@@ -184,7 +263,7 @@ class TestFreeTierAndRetention(unittest.TestCase):
 
         # Verify recent session kept
         check_recent = self.db.query(models.ConversationSession).filter_by(id=recent_session.id).first()
-        self.assertNotNull = self.assertIsNotNone(check_recent)
+        self.assertIsNotNone(check_recent)
 
         # Verify UserProfile is PERMANENT
         check_user = self.db.query(models.UserProfile).filter_by(id=test_user.id).first()
