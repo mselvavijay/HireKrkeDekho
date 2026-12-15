@@ -31,8 +31,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
         window.addEventListener('DOMContentLoaded', async () => {
             _restoreAdvisorContextFromCache();
-            const cachedName = localStorage.getItem('hkd_user_name');
-            if (localStorage.getItem('hkd_access_token') && cachedName) {
+            const cachedName = localStorage.getItem('career_bot_user_name');
+            if (localStorage.getItem('career_bot_token') && cachedName) {
                 const sn = document.getElementById('sidebar_user_name');
                 const si = document.getElementById('sidebar_user_initials');
                 const ss = document.getElementById('sidebar_user_sub');
