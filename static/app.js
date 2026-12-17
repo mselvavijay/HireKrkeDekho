@@ -1095,6 +1095,16 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             if (complete) complete.hidden = false;
             const score = (data && typeof data.score === 'number') ? data.score : null;
             if (score !== null) window._raceLastScore = score;
+            if (data && data.rank != null && score !== null) {
+                const secs = Math.round((data.total_time_ms || 0) / 1000);
+                window._raceLastTime = secs;
+                if (completeText) {
+                    completeText.textContent = `🏆 Rank #${data.rank} — ${score}/15 in ${secs}s.`;
+                }
+                trackRaceEvent('rank_revealed', { rank: data.rank, score });
+                loadRaceStatus();
+                return;
+            }
             if (completeText) {
                 completeText.textContent = score !== null
                     ? `Final score: ${score}/15 — Calculating your leaderboard rank…`

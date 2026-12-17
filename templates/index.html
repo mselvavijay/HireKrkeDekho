@@ -132,7 +132,7 @@
         href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Poppins:wght@500;600;700&display=swap"
         rel="stylesheet">
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <link rel="stylesheet" href="/static/app.css?v=20261214-mobile-fix">
+    <link rel="stylesheet" href="/static/app.css?v=20261217-journey">
     <link rel="stylesheet" href="/static/tabs.css?v=20261126-v7">
     <link rel="icon" type="image/png" href="/static/favicon.ico">
     <link rel="shortcut icon" type="image/png" href="/static/favicon.ico">
@@ -610,6 +610,30 @@
                         <li>15 seconds on the clock</li>
                         <li>Seize today&apos;s #1 spot on leaderboard</li>
                     </ul>
+                    <div class="race-journey-path" aria-hidden="true">
+                        <svg class="race-journey-svg" viewBox="0 0 360 56" fill="none" preserveAspectRatio="none">
+                            <path class="race-journey-line-bg" d="M 38 28 Q 108 52 180 28 T 322 28" />
+                            <path class="race-journey-line-glow" d="M 38 28 Q 108 52 180 28 T 322 28" />
+                        </svg>
+                        <div class="race-journey-node race-node-target">
+                            <div class="race-node-box">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="#38bdf8"/></svg>
+                            </div>
+                            <span class="race-node-dot race-dot-done">✓</span>
+                        </div>
+                        <div class="race-journey-node race-node-board">
+                            <div class="race-node-box">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="16" y="4" width="4" height="16" rx="1"/></svg>
+                            </div>
+                            <span class="race-node-dot race-dot-done">✓</span>
+                        </div>
+                        <div class="race-journey-node race-node-trophy">
+                            <div class="race-node-box race-node-box-trophy">
+                                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                            </div>
+                            <span class="race-node-dot race-dot-done">✓</span>
+                        </div>
+                    </div>
                     <div class="race-actions-row">
                         <button id="race_entry_btn" class="btn-primary-hero btn-race-start cta-shimmer" type="button"
                             onclick="trackRaceEvent('contest_cta_clicked'); enterContestWithWhoosh(this)"
@@ -886,7 +910,7 @@
         </div>
     </div>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <link rel="stylesheet" href="/static/app.css?v=20261214-mobile-fix">
+    <link rel="stylesheet" href="/static/app.css?v=20261217-journey">
     <link rel="stylesheet" href="/static/tabs.css?v=20261126-v7">
     <link rel="icon" type="image/png" href="/static/favicon.ico">
     <link rel="shortcut icon" type="image/png" href="/static/favicon.ico">
