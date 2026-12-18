@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-B4EVP69B7J"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-B4EVP69B7J');
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="Upload your resume and practice personalized AI mock interviews with HIRA on HireKrkeDekho.">
+    <meta name="google-site-verification" content="Hcw1jcOf2WfOupU1hisl7ycwP5gX7PQ8EYJqZbcO6ys" />
+    <meta name="msvalidate.01" content="5E271E0F74B0DBE3C281B0B834E0D541" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://www.hirekrkedekho.in/mock-interview" />
+    <meta property="og:site_name" content="HireKrkeDekho" />
+    <meta property="og:title" content="Mock Interview | HireKrkeDekho" />
+    <meta property="og:description" content="Upload your resume and practice personalized AI mock interviews on HireKrkeDekho." />
+    <meta property="og:image" content="https://www.hirekrkedekho.in/static/og-image.png" />
+    <link rel="canonical" href="https://www.hirekrkedekho.in/mock-interview" />
+    <title>Mock Interview | HireKrkeDekho</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/app.css?v=20261214-mobile-fix">
+    <link rel="stylesheet" href="/static/tabs.css?v=20261126-v7">
+    <link rel="icon" type="image/png" href="/static/hira-orb.png">
+</head>
+<body style="margin:0; min-height:100vh; background:radial-gradient(circle at 50% 20%, #0f2747 0%, #060d1a 70%); color:#f8fafc; font-family:'Poppins',sans-serif;">
+    <header class="site-header">
+        <a href="/" class="header-brand" aria-label="HireKrkeDekho home">
+            <img class="brand-wordmark" src="/static/hirekrkedekho-logo.png" alt="HireKrkeDekho" width="220" height="36">
+        </a>
+        <nav class="nav-links tabs-pill-list" id="site_nav_links" aria-label="Primary navigation">
+            <span class="nav-pill-indicator" aria-hidden="true"></span>
+            <a href="/#ai_race" class="nav-link tabs-pill">Daily Contest</a>
+            <a href="/consultation" class="nav-link tabs-pill active">AI Job Search</a>
+        </nav>
+    </header>
+
+    <main style="max-width:680px; margin:32px auto 64px; padding:0 24px; text-align:center;">
+        <img src="/static/hira-orb.png" alt="HIRA" width="64" height="64" style="border-radius:50%; object-fit:cover; margin:0 auto 14px; display:block; box-shadow:0 0 24px rgba(31,107,255,0.4);">
+        <h1 style="font-size:2rem; font-weight:700; margin:0 0 8px;">Mock Interview Setup</h1>
+        <p style="color:#94a3b8; font-size:0.95rem; margin:0 0 28px;">Upload your resume (PDF, DOCX, or TXT) to extract your skills and personalize your mock interview.</p>
+
+        <div class="mock-interview-body" style="background:#0e2240; border:1px solid rgba(148,163,184,0.2); border-radius:14px; padding:28px; text-align:left;">
+            <div class="resume-upload-box">
+                <label class="resume-file-dropzone" for="resume_file_input">
+                    <input type="file" id="resume_file_input" accept=".pdf,.docx,.txt" class="resume-file-input" />
+                    <span class="resume-file-prompt">Choose a resume file (PDF, DOCX, or TXT)</span>
+                    <span id="resume_filename" class="resume-filename">No file selected</span>
+                </label>
+                <button type="button" id="resume_upload_btn" class="btn-resume btn-resume-full" style="margin-top:14px; background:#1f6bff; color:#f8fafc; border-radius:999px; font-weight:600;">Upload Resume</button>
+            </div>
+            <div id="resume_status" class="resume-status" aria-live="polite" style="margin-top:14px;"></div>
+        </div>
+    </main>
+
+    <div class="toast-container" id="toast_container" aria-live="polite"></div>
+    <script src="/static/app.js?v=20261214-consult-seo" defer></script>
+</body>
+</html>

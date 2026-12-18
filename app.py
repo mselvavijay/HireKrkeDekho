@@ -56,7 +56,7 @@ RATE_LIMITS = {
     "/race/start": 15,
     "/race/answer": 60,
 }
-PUBLIC_PAGE_PATHS = {"/", "/about", "/careers", "/consultation", "/contact", "/privacy-policy", "/terms", "/race/leaderboard/page"}
+PUBLIC_PAGE_PATHS = {"/", "/about", "/careers", "/consultation", "/hira", "/mock-interview", "/contact", "/privacy-policy", "/terms", "/race/leaderboard/page"}
 
 @app.middleware("http")
 async def security_and_ratelimit_middleware(request: Request, call_next):
@@ -139,6 +139,14 @@ def race_leaderboard_page():
 def careers_page():
     path = TEMPLATES_DIR / "careers.html"
     return HTMLResponse(content=path.read_text(encoding="utf-8"), status_code=200)
+
+@app.get("/hira", response_class=HTMLResponse)
+def hira_landing():
+    return HTMLResponse(content=(TEMPLATES_DIR / "hira.html").read_text(encoding="utf-8"), status_code=200)
+
+@app.get("/mock-interview", response_class=HTMLResponse)
+def mock_interview_page():
+    return HTMLResponse(content=(TEMPLATES_DIR / "mockinterview.html").read_text(encoding="utf-8"), status_code=200)
 
 @app.get("/consultation", response_class=HTMLResponse)
 def consultation():
