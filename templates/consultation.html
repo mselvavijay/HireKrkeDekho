@@ -68,8 +68,8 @@
         rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css?v=20261213-race-final-v1">
 <link rel="stylesheet" href="/static/tabs.css?v=20261126-v7">
-    <link rel="icon" type="image/png" href="/static/favicon.ico">
-    <link rel="shortcut icon" type="image/png" href="/static/favicon.ico">
+    <link rel="icon" type="image/png" href="/static/hira-orb.png">
+    <link rel="shortcut icon" type="image/png" href="/static/hira-orb.png">
     <!-- Vercel Speed Insights -->
     <script>
         window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
@@ -90,9 +90,9 @@
                     </button>
                     <div class="mobile-bar-title-wrap">
                         <div class="hk-bot-avatar" aria-hidden="true">
-                            <img src="/static/bot-logo.png" alt="HK" class="bot-logo-img" width="28" height="28">
+                            <img src="/static/hira-orb.png" alt="HK" class="bot-logo-img" width="28" height="28">
                         </div>
-                        <div class="mobile-bar-title">AI Career Guidance</div>
+                        <div class="mobile-bar-title">HIRA</div>
                     </div>
                     <div class="mobile-bar-actions">
                         <button class="ghost-close-btn" type="button" onclick="closeConsultation()" aria-label="Close consultation">
@@ -144,7 +144,7 @@
                     <header class="center-chat-header">
                         <div class="bot-header-group">
                             <div class="hk-bot-avatar" aria-label="HireKrkeDekho AI Avatar">
-                                <img src="/static/bot-logo.png" alt="HK" class="bot-logo-img">
+                                <img src="/static/hira-orb.png" alt="HK" class="bot-logo-img">
                             </div>
                             <span class="header-guidance-title">AI Career Guidance</span>
                         </div>
@@ -191,12 +191,6 @@
                                 </button>
                                 
                             </div>
-                            <button class="quick-prompt-card mock-interview-cta" type="button" onclick="openMockInterviewModal()" style="width:100%; margin-top:12px;">
-                                <span class="mock-interview-cta-text">
-                                    <span class="prompt-card-title">Mock Interview</span>
-                                    <span class="prompt-card-sub">Practice your interview using your resume</span>
-                                </span>
-                            </button>
                         </div>
                         <!-- Messages Stream (Thread) -->
                         <div class="messages-container" id="messages_stream"></div>
@@ -330,71 +324,8 @@
         </div>
     </div>
 
-
-    <!-- Mock Interview Setup Modal -->
-    <div class="modal-overlay" id="mock_interview_modal_overlay"
-         role="dialog"
-         aria-modal="true"
-         aria-labelledby="mock_interview_modal_title"
-         onclick="if (event.target === this) closeMockInterviewModal()">
-
-        <div class="auth-modal mock-interview-modal">
-            <div class="modal-header">
-                <div>
-                    <h3 class="modal-title" id="mock_interview_modal_title">
-                        Mock Interview Setup
-                    </h3>
-                    <p class="mock-interview-desc">
-                        Upload your resume to personalize your interview preparation.
-                        Supported formats: PDF, DOCX, and TXT.
-                    </p>
-                </div>
-
-                <button class="btn-modal-close"
-                        type="button"
-                        onclick="closeMockInterviewModal()"
-                        aria-label="Close">&times;</button>
-            </div>
-
-            <div class="mock-interview-body">
-                <div class="resume-upload-box">
-
-                    <!-- Preserve existing drag-and-drop functionality -->
-                    <label class="resume-file-dropzone" for="resume_file_input">
-
-                        <input type="file"
-                               id="resume_file_input"
-                               accept=".pdf,.docx,.txt"
-                               class="resume-file-input" />
-
-                        <span class="resume-file-prompt">
-                            Choose a resume file (PDF, DOCX, or TXT)
-                        </span>
-
-                        <span id="resume_filename" class="resume-filename">
-                            No file selected
-                        </span>
-                    </label>
-
-                    <button type="button"
-                            id="resume_upload_btn"
-                            class="btn-resume btn-resume-full">
-                        Upload Resume
-                    </button>
-                </div>
-
-                <!-- Upload success/error messages only -->
-                <div id="resume_status"
-                     class="resume-status"
-                     aria-live="polite"></div>
-            </div>
-        </div>
-    </div>
-
     <!-- Toast Container from main -->
-    <div class="toast-container"
-         id="toast_container"
-         aria-live="polite"></div>
+    <div class="toast-container" id="toast_container" aria-live="polite"></div>
 
     <!-- Application Script -->
     <script src="/static/app.js?v=20261214-consult-seo" defer></script>

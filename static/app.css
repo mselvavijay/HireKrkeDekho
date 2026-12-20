@@ -6444,6 +6444,8 @@
 }
 
 .race-node-dot {
+    position: relative;
+    z-index: 3;
     margin-top: -10px;
     width: 20px;
     height: 20px;
@@ -6464,4 +6466,139 @@
     background: #0f172a;
     border: 2px solid #38bdf8;
     box-shadow: 0 0 10px #38bdf8;
+}
+
+/* Try Hira CTA: living orb spin + hover glow & arrow slide */
+.hira-cta-btn {
+    position: relative;
+    overflow: hidden;
+    transition: box-shadow 0.3s ease, border-color 0.3s ease, transform 0.25s ease;
+}
+.hira-cta-orb {
+    animation: none;
+}
+@keyframes hiraOrbSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+.hira-cta-arrow {
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hira-cta-btn:hover {
+    box-shadow: 0 0 28px rgba(31, 107, 255, 0.55);
+    border-color: rgba(96, 165, 250, 0.85) !important;
+}
+.hira-cta-btn:hover .hira-cta-arrow {
+    transform: translateX(4px);
+}
+
+/* 3-node journey ray pulse (synced with original 4.5s bullet loop) */
+.race-node-target .race-node-box { animation: raceNodeSync 4.5s ease-in-out infinite 0s; }
+.race-node-board .race-node-box { animation: raceNodeSync 4.5s ease-in-out infinite 1.5s; }
+.race-node-trophy .race-node-box { animation: raceNodeSync 4.5s ease-in-out infinite 3.0s, trophyGlow 2.2s ease-in-out infinite alternate; }
+
+@keyframes raceNodeSync {
+    0%, 100% { transform: scale(1); border-color: rgba(56, 189, 248, 0.35); }
+    10%, 28% { transform: scale(1.06); border-color: #38bdf8; box-shadow: 0 0 22px rgba(56, 189, 248, 0.45); }
+    40% { transform: scale(1); border-color: rgba(56, 189, 248, 0.35); }
+}
+
+/* Redesigned 3-column hero services cards (v2) */
+.svc-v2-card {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(155deg, rgba(14, 30, 62, 0.9) 0%, rgba(7, 16, 36, 0.96) 100%) !important;
+    border: 1px solid rgba(56, 189, 248, 0.16) !important;
+    border-radius: 16px !important;
+    padding: 10px 14px !important;
+    min-height: 158px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+.svc-v2-card:hover {
+    border-color: rgba(56, 189, 248, 0.45) !important;
+    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.55), 0 0 24px rgba(31, 107, 255, 0.18);
+    transform: translateY(-2px);
+}
+.svc-v2-icon {
+    width: 36px;
+    height: 36px;
+    background: linear-gradient(145deg, rgba(31, 107, 255, 0.35), rgba(30, 58, 138, 0.45)) !important;
+    border: 1px solid rgba(96, 165, 250, 0.38) !important;
+    box-shadow: 0 0 18px rgba(31, 107, 255, 0.32);
+    color: #93c5fd !important;
+    border-radius: 12px !important;
+}
+.svc-v2-tag {
+    color: #60a5fa !important;
+    font-weight: 600 !important;
+    font-size: 0.82rem !important;
+}
+.svc-v2-arrow {
+    background: rgba(255, 255, 255, 0.06) !important;
+    border: 1px solid rgba(148, 163, 184, 0.18) !important;
+    border-radius: 50% !important;
+    width: 30px;
+    height: 30px;
+    color: #cbd5e1 !important;
+}
+.svc-v2-title {
+    position: relative;
+    z-index: 2;
+    font-size: 1rem !important;
+    font-weight: 700 !important;
+    color: #f8fafc !important;
+    margin: 8px 0 3px !important;
+}
+.svc-v2-desc {
+    position: relative;
+    z-index: 2;
+    font-size: 0.75rem;
+    line-height: 1.35;
+    color: #94a3b8;
+    margin: 0;
+    max-width: 82%;
+}
+.svc-v2-footer {
+    position: relative;
+    z-index: 2;
+    margin-top: auto;
+    padding-top: 0;
+    border-top: 0;
+}
+.svc-v2-link {
+    color: #60a5fa !important;
+    font-size: 0.84rem !important;
+    font-weight: 600 !important;
+}
+.svc-v2-deco {
+    position: absolute;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.22;
+}
+.svc-v2-arc {
+    right: -8px;
+    bottom: 8px;
+    width: 150px;
+    height: 92px;
+    filter: drop-shadow(0 0 10px rgba(31, 107, 255, 0.5));
+}
+.svc-v2-bars {
+    right: 8px;
+    bottom: 8px;
+    width: 96px;
+    height: 70px;
+}
+.svc-v2-trophy {
+    right: 8px;
+    bottom: 8px;
+    width: 86px;
+    height: 74px;
+    filter: drop-shadow(0 0 16px rgba(56, 189, 248, 0.4));
+}
+@media (max-width: 640px) {
+    .svc-v2-card { min-height: auto; }
 }
