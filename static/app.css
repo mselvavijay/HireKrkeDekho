@@ -6510,8 +6510,8 @@
     background: linear-gradient(155deg, rgba(14, 30, 62, 0.9) 0%, rgba(7, 16, 36, 0.96) 100%) !important;
     border: 1px solid rgba(56, 189, 248, 0.16) !important;
     border-radius: 16px !important;
-    padding: 18px 20px !important;
-    min-height: 0;
+    padding: 10px 14px !important;
+    min-height: 158px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -6523,6 +6523,8 @@
     transform: translateY(-2px);
 }
 .svc-v2-icon {
+    width: 36px;
+    height: 36px;
     background: linear-gradient(145deg, rgba(31, 107, 255, 0.35), rgba(30, 58, 138, 0.45)) !important;
     border: 1px solid rgba(96, 165, 250, 0.38) !important;
     box-shadow: 0 0 18px rgba(31, 107, 255, 0.32);
@@ -6545,24 +6547,26 @@
 .svc-v2-title {
     position: relative;
     z-index: 2;
-    font-size: 1.18rem !important;
+    font-size: 1rem !important;
     font-weight: 700 !important;
     color: #f8fafc !important;
-    margin: 14px 0 6px !important;
+    margin: 8px 0 3px !important;
 }
 .svc-v2-desc {
     position: relative;
     z-index: 2;
-    font-size: 0.84rem;
-    line-height: 1.48;
+    font-size: 0.75rem;
+    line-height: 1.35;
     color: #94a3b8;
-    margin: 0 0 16px;
+    margin: 0;
     max-width: 82%;
 }
 .svc-v2-footer {
     position: relative;
     z-index: 2;
     margin-top: auto;
+    padding-top: 0;
+    border-top: 0;
 }
 .svc-v2-link {
     color: #60a5fa !important;
@@ -6577,21 +6581,24 @@
 }
 .svc-v2-arc {
     right: -8px;
-    bottom: -6px;
+    bottom: 8px;
     width: 150px;
     height: 92px;
     filter: drop-shadow(0 0 10px rgba(31, 107, 255, 0.5));
 }
 .svc-v2-bars {
     right: 8px;
-    bottom: -4px;
+    bottom: 8px;
     width: 96px;
     height: 70px;
 }
 .svc-v2-trophy {
     right: 8px;
-    bottom: 0;
+    bottom: 8px;
     width: 86px;
     height: 74px;
     filter: drop-shadow(0 0 16px rgba(56, 189, 248, 0.4));
+}
+@media (max-width: 640px) {
+    .svc-v2-card { min-height: auto; }
 }
