@@ -1,13 +1,59 @@
 User-agent: *
 Allow: /
+Allow: /hira
 Allow: /consultation
 Allow: /about
+Allow: /careers
 Allow: /contact
 Allow: /privacy-policy
 Allow: /terms
 Allow: /jobs/
 Allow: /roadmap/
+Allow: /roadmaps/
+Allow: /guides/
 Allow: /llms.txt
+Disallow: /race/admin
+Disallow: /auth/
+Disallow: /api/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /race/admin
+Disallow: /auth/
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /race/admin
+Disallow: /auth/
+Disallow: /api/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /race/admin
+Disallow: /auth/
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /race/admin
+Disallow: /auth/
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /race/admin
+Disallow: /auth/
+Disallow: /api/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /race/admin
+Disallow: /auth/
+Disallow: /api/
+
+User-agent: Googlebot
+Allow: /
 Disallow: /race/admin
 Disallow: /auth/
 Disallow: /api/
