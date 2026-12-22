@@ -31,8 +31,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
         window.addEventListener('DOMContentLoaded', async () => {
             _restoreAdvisorContextFromCache();
-            const cachedName = localStorage.getItem('hkd_user_name');
-            if (localStorage.getItem('hkd_access_token') && cachedName) {
+            const cachedName = localStorage.getItem('career_bot_user_name');
+            if (localStorage.getItem('career_bot_token') && cachedName) {
                 const sn = document.getElementById('sidebar_user_name');
                 const si = document.getElementById('sidebar_user_initials');
                 const ss = document.getElementById('sidebar_user_sub');
@@ -860,12 +860,10 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             if (accountBadge) accountBadge.style.display = 'none';
 
             // Clear inputs
-            document.getElementById('prof_name').value = '';
-            document.getElementById('prof_email').value = '';
-            document.getElementById('prof_education').value = '';
-            document.getElementById('prof_role').value = '';
-            document.getElementById('prof_experience').value = '';
-            document.getElementById('prof_skills').value = '';
+            ['prof_name', 'prof_email', 'prof_education', 'prof_role', 'prof_experience', 'prof_skills'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
 
             startNewSession();
         }
@@ -975,12 +973,18 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
         function populateProfileForm(p) {
             if (!p) return;
-            document.getElementById('prof_name').value = p.name || '';
-            document.getElementById('prof_email').value = p.email || '';
-            document.getElementById('prof_education').value = p.education || '';
-            document.getElementById('prof_role').value = p.current_role || '';
-            document.getElementById('prof_experience').value = p.years_of_experience || '';
-            document.getElementById('prof_skills').value = p.skills || '';
+            const fieldMap = {
+                prof_name: p.name || '',
+                prof_email: p.email || '',
+                prof_education: p.education || '',
+                prof_role: p.current_role || '',
+                prof_experience: p.years_of_experience || '',
+                prof_skills: p.skills || ''
+            };
+            Object.entries(fieldMap).forEach(([id, val]) => {
+                const el = document.getElementById(id);
+                if (el) el.value = val;
+            });
 
             const sidebarName = document.getElementById('sidebar_profile_name');
             if (sidebarName) sidebarName.textContent = p.name || p.email || 'Candidate';
@@ -1233,6 +1237,16 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             if (complete) complete.hidden = false;
             const score = (data && typeof data.score === 'number') ? data.score : null;
             if (score !== null) window._raceLastScore = score;
+            if (data && data.rank != null && score !== null) {
+                const secs = Math.round((data.total_time_ms || 0) / 1000);
+                window._raceLastTime = secs;
+                if (completeText) {
+                    completeText.textContent = `🏆 Rank #${data.rank} — ${score}/15 in ${secs}s.`;
+                }
+                trackRaceEvent('rank_revealed', { rank: data.rank, score });
+                loadRaceStatus();
+                return;
+            }
             if (completeText) {
                 completeText.textContent = score !== null
                     ? `Final score: ${score}/15 — Calculating your leaderboard rank…`
@@ -1819,7 +1833,7 @@ async function startRaceAttempt() {
                 const isLimitText = message.includes('Daily limit reached');
                 row.innerHTML = `
                     <div class="msg-sender-icon hk-bot-avatar" title="HireKrkeDekho AI Advisor">
-                        <img src="/static/bot-logo.png" alt="HK" class="bot-logo-img">
+                        <img src="/static/hira-orb.png" alt="HK" class="bot-logo-img">
                     </div>
                     <div class="msg-body-wrapper">
                         <div class="msg-card-assistant">
@@ -1845,7 +1859,7 @@ async function startRaceAttempt() {
             row.className = 'message-row assistant';
             row.innerHTML = `
                 <div class="msg-sender-icon hk-bot-avatar">
-                    <img src="/static/bot-logo.png" alt="HK" class="bot-logo-img">
+                    <img src="/static/hira-orb.png" alt="HK" class="bot-logo-img">
                 </div>
                 <div class="msg-body-wrapper">
                     <div class="msg-card-assistant" style="padding:14px 18px;">

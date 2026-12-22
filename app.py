@@ -15,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 from database import engine, Base, init_db
 from routers import career, auth, race, interview
 from data.seo_catalog import JOB_PAGES, ROADMAP_PAGES
+from data.answer_pages import ANSWER_PAGES, LAST_UPDATED as ANSWER_LAST_UPDATED
 import time
 from collections import defaultdict
 from fastapi.middleware.cors import CORSMiddleware
@@ -56,7 +57,7 @@ RATE_LIMITS = {
     "/race/start": 15,
     "/race/answer": 60,
 }
-PUBLIC_PAGE_PATHS = {"/", "/about", "/careers", "/consultation", "/contact", "/privacy-policy", "/terms", "/race/leaderboard/page"}
+PUBLIC_PAGE_PATHS = {"/", "/about", "/careers", "/consultation", "/hira", "/contact", "/privacy-policy", "/terms", "/race/leaderboard/page"}
 
 @app.middleware("http")
 async def security_and_ratelimit_middleware(request: Request, call_next):
@@ -94,7 +95,7 @@ async def security_and_ratelimit_middleware(request: Request, call_next):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if path.startswith("/static/"):
         response.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"
-    elif request.method == "GET" and (path in PUBLIC_PAGE_PATHS or path.startswith(("/jobs/", "/roadmap/"))):
+    elif request.method == "GET" and (path in PUBLIC_PAGE_PATHS or path.startswith(("/jobs/", "/roadmap/", "/roadmaps/", "/guides/"))):
         response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
         response.headers["CDN-Cache-Control"] = "public, s-maxage=3600, stale-while-revalidate=86400"
     elif path.startswith("/race/admin"):
@@ -139,6 +140,15 @@ def race_leaderboard_page():
 def careers_page():
     path = TEMPLATES_DIR / "careers.html"
     return HTMLResponse(content=path.read_text(encoding="utf-8"), status_code=200)
+
+@app.get("/hira", response_class=HTMLResponse)
+def hira_landing():
+    return HTMLResponse(content=(TEMPLATES_DIR / "hira.html").read_text(encoding="utf-8"), status_code=200)
+
+# Mock interview is not available in production; uncomment for local development.
+# @app.get("/mock-interview", response_class=HTMLResponse)
+# def mock_interview_page():
+#     return HTMLResponse(content=(TEMPLATES_DIR / "mockinterview.html").read_text(encoding="utf-8"), status_code=200)
 
 @app.get("/consultation", response_class=HTMLResponse)
 def consultation():
@@ -188,6 +198,28 @@ def roadmap_landing_page(request: Request, slug: str):
     if not page_data:
         raise HTTPException(status_code=404, detail="Roadmap page not found")
     return templates.TemplateResponse(request=request, name="roadmap_landing.html", context={"page": page_data, "slug": slug})
+
+@app.get("/roadmaps/{slug}", response_class=HTMLResponse)
+def answer_roadmap_page(request: Request, slug: str):
+    page_data = ANSWER_PAGES["roadmaps"].get(slug)
+    if not page_data:
+        raise HTTPException(status_code=404, detail="Roadmap page not found")
+    return templates.TemplateResponse(
+        request=request,
+        name="answer_page.html",
+        context={"page": page_data, "canonical_url": f"https://www.hirekrkedekho.in/roadmaps/{slug}", "last_updated": ANSWER_LAST_UPDATED},
+    )
+
+@app.get("/guides/{slug}", response_class=HTMLResponse)
+def answer_guide_page(request: Request, slug: str):
+    page_data = ANSWER_PAGES["guides"].get(slug)
+    if not page_data:
+        raise HTTPException(status_code=404, detail="Guide page not found")
+    return templates.TemplateResponse(
+        request=request,
+        name="answer_page.html",
+        context={"page": page_data, "canonical_url": f"https://www.hirekrkedekho.in/guides/{slug}", "last_updated": ANSWER_LAST_UPDATED},
+    )
 
 @app.get("/google8fd8ddad5942b8be.html", response_class=HTMLResponse)
 def google_verification():

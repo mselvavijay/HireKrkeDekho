@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from fastapi import APIRouter, UploadFile, File, HTTPException, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from services.groq_resume_extractor import (
@@ -47,10 +48,10 @@ async def upload_resume(file: UploadFile = File(...)):
 
     try:
         if ext == "pdf":
-            raw_text = extract_pdf_text(content)
+            raw_text = await run_in_threadpool(extract_pdf_text, content)
 
         elif ext == "docx":
-            raw_text = extract_docx_text(content)
+            raw_text = await run_in_threadpool(extract_docx_text, content)
 
         else:
             raw_text = content.decode("utf-8-sig")
@@ -90,7 +91,7 @@ async def upload_resume(file: UploadFile = File(...)):
         )
 
     try:
-        extraction = await analyze_resume_with_groq(cleaned_text)
+        extraction = await analyze_resume_with_groq(masked_text)
 
     except ValueError as exc:
         raise HTTPException(

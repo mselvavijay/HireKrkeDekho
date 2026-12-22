@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-B4EVP69B7J"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-B4EVP69B7J');
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="Meet HIRA — AI-powered job search and mock interview by HireKrkeDekho.">
+    <meta name="google-site-verification" content="Hcw1jcOf2WfOupU1hisl7ycwP5gX7PQ8EYJqZbcO6ys" />
+    <meta name="msvalidate.01" content="5E271E0F74B0DBE3C281B0B834E0D541" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://www.hirekrkedekho.in/hira" />
+    <meta property="og:site_name" content="HireKrkeDekho" />
+    <meta property="og:title" content="Meet HIRA | HireKrkeDekho" />
+    <meta property="og:description" content="Meet HIRA — AI-powered job search and mock interview by HireKrkeDekho." />
+    <meta property="og:image" content="https://www.hirekrkedekho.in/static/og-image.png" />
+    <link rel="canonical" href="https://www.hirekrkedekho.in/hira" />
+    <title>Meet Hira | HireKrkeDekho</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/app.css?v=20261214-mobile-fix">
+    <link rel="icon" type="image/png" href="/static/hira-orb.png">
+    <style>
+        .hira-meet-kicker {
+            font-family: 'Poppins', sans-serif;
+            font-size: clamp(2.4rem, 5.2vw, 3.8rem);
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: #f8fafc;
+            line-height: 1.1;
+        }
+        .hira-intro-stage {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            pointer-events: none;
+            animation: hiraIntroIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+                       hiraIntroOut 0.55s cubic-bezier(0.22, 1, 0.36, 1) 1.15s forwards;
+        }
+        .hira-hero-stage {
+            opacity: 0;
+            transform: translateY(18px);
+            animation: hiraHeroIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) 1.45s forwards;
+        }
+        .hira-stagger-1 { opacity: 0; transform: translateY(14px); animation: hiraHeroIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) 1.55s forwards; }
+        .hira-stagger-2 { opacity: 0; transform: translateY(14px); animation: hiraHeroIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) 1.68s forwards; }
+        @keyframes hiraIntroIn {
+            from { opacity: 0; transform: translateY(12px) scale(0.97); filter: blur(4px); }
+            to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+        }
+        @keyframes hiraIntroOut {
+            from { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+            to { opacity: 0; transform: translateY(-18px) scale(0.98); filter: blur(6px); }
+        }
+        @keyframes hiraHeroIn {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .hira-intro-stage { display: none; }
+            .hira-hero-stage, .hira-stagger-1, .hira-stagger-2 { opacity: 1; transform: none; animation: none; }
+        }
+    </style>
+</head>
+<body style="margin:0; min-height:100vh; background:#060d1a; color:#f8fafc; display:flex; flex-direction:column; justify-content:space-between; font-family:'Poppins',sans-serif; position:relative; overflow-x:hidden;">
+    <video id="hira_bg_video" muted loop playsinline aria-hidden="true" style="position:fixed; inset:0; width:100%; height:100%; object-fit:cover; z-index:0; pointer-events:none; filter:invert(1) hue-rotate(190deg) saturate(1.4) contrast(1.15) brightness(0.52); mix-blend-mode:screen; opacity:0; transition:opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1);">
+        <source src="/static/hira-bg.mp4" type="video/mp4">
+    </video>
+    <div aria-hidden="true" style="position:fixed; inset:0; background:radial-gradient(circle at 50% 35%, rgba(15,39,71,0.35) 0%, rgba(6,13,26,0.82) 75%); z-index:1; pointer-events:none;"></div>
+    <header class="site-header" style="position:relative; z-index:10; background:transparent; border-bottom:none; backdrop-filter:none; box-shadow:none;">
+        <a href="/" class="header-brand" aria-label="HireKrkeDekho home">
+            <img class="brand-wordmark" src="/static/hirekrkedekho-logo.png" alt="HireKrkeDekho" width="220" height="36">
+        </a>
+    </header>
+
+    <div class="hira-intro-stage" aria-hidden="true" style="flex-direction:column; gap:18px;">
+        <div class="hira-meet-kicker">Meet <span style="color:#1f6bff;">HIRA</span></div>
+        <img src="/static/hira-orb.png" alt="Hira" width="140" height="140" style="border-radius:50%; object-fit:cover; mix-blend-mode:screen; filter:drop-shadow(0 0 28px rgba(31,107,255,0.45));">
+    </div>
+
+    <main class="hira-hero-stage" style="position:relative; z-index:10; max-width:820px; margin:auto; text-align:center; padding:48px 24px;">
+        <h1 style="font-size:clamp(2.4rem,5.5vw,4.1rem); line-height:1.1; font-weight:700; margin:0 0 18px; letter-spacing:-0.02em; color:#f8fafc;">Your <em style="color:#1f6bff;">shortcut</em> to the right tech role.</h1>
+        <p class="hira-stagger-1" style="font-size:1.05rem; color:#94a3b8; margin:0 0 34px;">AI-powered job search and mock interview</p>
+        <div class="hira-stagger-2" style="display:flex; justify-content:center; gap:14px; flex-wrap:wrap;">
+            <button type="button" onclick="hiraGo('/consultation')" style="background:#1f6bff; color:#f8fafc; border:none; padding:13px 26px; border-radius:999px; font-size:0.95rem; font-weight:600; cursor:pointer; font-family:inherit; box-shadow:0 8px 24px rgba(31,107,255,0.4);">AI Job Search &rarr;</button>
+            <!-- <button type="button" onclick="hiraGo('/mock-interview')" style="background:rgba(31,107,255,0.14); color:#f8fafc; border:1px solid rgba(56,189,248,0.45); padding:13px 26px; border-radius:999px; font-size:0.95rem; font-weight:500; cursor:pointer; font-family:inherit;">Mock Interview &rarr;</button> -->
+            <button type="button" disabled style="background:rgba(31,107,255,0.14); color:#94a3b8; border:1px solid rgba(56,189,248,0.45); padding:13px 26px; border-radius:999px; font-size:0.95rem; font-weight:500; cursor:not-allowed; font-family:inherit;">Mock Interview &middot; Coming Soon</button>
+        </div>
+    </main>
+
+    <footer style="position:relative; z-index:10; text-align:center; font-size:0.78rem; color:#64748b; padding:24px;">HireKrkeDekho &bull; AI Career Intelligence</footer>
+
+    <!-- Google Sign-In Modal -->
+    <div class="modal-overlay" id="auth_modal_overlay" role="dialog" aria-modal="true" aria-labelledby="auth_modal_title">
+        <div class="auth-modal auth-modal-redesign">
+            <button class="btn-modal-close" onclick="closeAuthModal()" aria-label="Close modal">&times;</button>
+            <div class="modal-header auth-modal-header">
+                <div class="auth-header-brand">
+                    <img src="/static/hirekrkedekho-logo.png" alt="HireKrkeDekho" height="26">
+                </div>
+            </div>
+            <div class="auth-modal-body">
+                <h3 class="auth-modal-title" id="auth_modal_title">Sign in to HireKrkeDekho</h3>
+                <p class="auth-login-copy">
+                    Sign in with Google to use Hira's AI Job Search and personalized Mock Interviews.
+                </p>
+                <div class="auth-google-center-box">
+                    <div id="modal_google_btn_slot" class="google-login-slot"></div>
+                </div>
+            </div>
+            <div class="auth-modal-footer">
+                <p class="auth-privacy-disclaimer">
+                    By signing in, you agree to our <a href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toast_container" aria-live="polite"></div>
+
+    <script src="/static/app.js?v=20261214-consult-seo" defer></script>
+    <script>
+        function hiraGo(path) {
+            if (typeof requireAuthentication === 'function') {
+                if (!requireAuthentication(function () { window.location.assign(path); })) return;
+            }
+            window.location.assign(path);
+        }
+        setTimeout(function () {
+            var v = document.getElementById('hira_bg_video');
+            if (v) {
+                v.style.opacity = '0.55';
+                v.play().catch(function () {});
+            }
+        }, 1450);
+    </script>
+</body>
+</html>
