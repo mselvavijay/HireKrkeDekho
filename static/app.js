@@ -143,6 +143,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
         // Resume upload handler with UI feedback
         const resumeBtn = document.getElementById('resume_upload_btn');
+        const startMockInterviewBtn = document.getElementById('start_mock_interview_btn');
         const resumeInput = document.getElementById('resume_file_input');
         const resumeDropzone = document.querySelector('.resume-file-dropzone');
         const resumeUploadBox = document.querySelector('.resume-upload-box');
@@ -152,6 +153,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         const ALLOWED_RESUME_EXTENSIONS = new Set(['pdf', 'docx', 'txt']);
         const MAX_RESUME_SIZE = 5 * 1024 * 1024;
         let selectedResumeFile = null;
+        let stagedResumeFile = null;
+        let lastExtractedFile = null;
         let isResumeUploading = false;
 
         function setTextField(elId, value, fallback = 'Not specified') {
@@ -424,9 +427,11 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
         function handleResumeFileSelection(file) {
             setResumeStatus('', null);
-            // resetResumeResults();
+            resetResumeResults();
             if (!file) {
                 selectedResumeFile = null;
+                stagedResumeFile = null;
+                lastExtractedFile = null;
                 if (resumeFilenameEl) resumeFilenameEl.textContent = 'No file selected';
                 return false;
             }
@@ -434,11 +439,17 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             const validationError = validateResumeFile(file);
             if (validationError) {
                 selectedResumeFile = null;
+                stagedResumeFile = null;
+                lastExtractedFile = null;
                 if (resumeInput) resumeInput.value = '';
                 setResumeStatus(validationError, 'error');
                 return false;
             }
             selectedResumeFile = file;
+            lastExtractedFile = null;
+            if (stagedResumeFile !== null) {
+                stagedResumeFile = file;
+            }
             if (resumeInput && typeof DataTransfer !== 'undefined') {
                 try {
                     const dt = new DataTransfer();
@@ -501,24 +512,60 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
 
            
         if (resumeBtn && resumeInput) {
-            resumeBtn.addEventListener('click', async () => {
+            resumeBtn.addEventListener('click', () => {
                 if (isResumeUploading) return;
                 setResumeStatus('', null);
                 resetResumeResults();
                 const file = selectedResumeFile || (resumeInput.files && resumeInput.files[0]) || null;
                 const validationError = validateResumeFile(file);
                 if (validationError) {
+                    stagedResumeFile = null;
                     setResumeStatus(validationError, 'error');
+                    return;
+                }
+                stagedResumeFile = file;
+                if (resumeFilenameEl) resumeFilenameEl.textContent = file.name;
+                setResumeStatus('Resume selected successfully. Click Start Mock Interview to continue.', 'success');
+            });
+        }
+
+        if (startMockInterviewBtn) {
+            startMockInterviewBtn.addEventListener('click', async () => {
+                if (isResumeUploading) return;
+                setResumeStatus('', null);
+                resetResumeResults();
+                const file = stagedResumeFile;
+                if (!file) {
+                    setResumeStatus('Please select and upload a resume first.', 'error');
+                    return;
+                }
+                const validationError = validateResumeFile(file);
+                if (validationError) {
+                    stagedResumeFile = null;
+                    setResumeStatus(validationError, 'error');
+                    return;
+                }
+                if (file === lastExtractedFile) {
+                    setResumeStatus('Resume already analyzed. Select a different resume to re-analyze.', 'success');
                     return;
                 }
                 if (resumeFilenameEl) resumeFilenameEl.textContent = file.name;
                 isResumeUploading = true;
-                resumeBtn.disabled = true;
-                resumeBtn.classList.add('is-loading');
-                resumeBtn.textContent = 'Analyzing...';
+                startMockInterviewBtn.disabled = true;
+                startMockInterviewBtn.classList.add('is-loading');
+                const startBtnLabel = startMockInterviewBtn.querySelector('span');
+                if (startBtnLabel) startBtnLabel.textContent = 'Analyzing...';
+                else startMockInterviewBtn.textContent = 'Analyzing...';
                 setResumeStatus('Uploading and analyzing resume...', null);
+                const targetRoleInput = document.getElementById('mock_target_role_input');
+                const targetRole = targetRoleInput && typeof targetRoleInput.value === 'string'
+                    ? targetRoleInput.value.trim()
+                    : '';
                 const form = new FormData();
                 form.append('file', file);
+                if (targetRole) {
+                    form.append('target_role', targetRole);
+                }
                 try {
                     const res = await fetch('/interview/upload-resume', {
                         method: 'POST',
@@ -536,8 +583,10 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                         if (statusVal === 'invalid') {
                             setResumeStatus('Resume validation failed: uploaded document is not a valid resume.', 'error');
                         } else if (statusVal === 'needs_review') {
+                            lastExtractedFile = file;
                             setResumeStatus('Resume analyzed (needs review).', 'success');
                         } else {
+                            lastExtractedFile = file;
                             setResumeStatus('Resume analyzed successfully.', 'success');
                         }
 
@@ -565,16 +614,17 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                             jsonPanel.hidden = false;
                         }
 
-                        console.log("Structured panel hidden:", resumeAnalysisPanel.hidden);
+                        console.log("Structured panel hidden:", resumeAnalysisPanel ? resumeAnalysisPanel.hidden : "Not found");
                         console.log("JSON panel hidden:", jsonPanel ? jsonPanel.hidden : "Not found");
                     }
                 } catch (e) {
                     setResumeStatus(`Network error: ${e && e.message ? e.message : e}`, 'error');
                 } finally {
                     isResumeUploading = false;
-                    resumeBtn.disabled = false;
-                    resumeBtn.classList.remove('is-loading');
-                    resumeBtn.textContent = 'Upload Resume';
+                    startMockInterviewBtn.disabled = false;
+                    startMockInterviewBtn.classList.remove('is-loading');
+                    if (startBtnLabel) startBtnLabel.textContent = 'Start Mock Interview';
+                    else startMockInterviewBtn.textContent = 'Start Mock Interview';
                 }
             });
         }

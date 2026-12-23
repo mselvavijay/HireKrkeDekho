@@ -200,7 +200,7 @@ def test_analyze_resume_with_groq_empty_response_falls_back_without_extra_call(
 
     assert len(calls) == 1
     assert result["status"] == "valid"
-    assert "target_role" not in result
+    assert result["target_role"] is None
     assert result["interview_context"]["primary_domains"] == []
     focus = result["interview_context"]["interview_focus"]
     assert {"Python", "FastAPI", "SQL"}.issubset(set(focus))

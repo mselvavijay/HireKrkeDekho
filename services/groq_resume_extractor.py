@@ -495,6 +495,7 @@ class ResumeExtractionOutput(StrictResumeModel):
     status: Literal["valid", "invalid", "needs_review"] = Field(...)
     candidate_category: Literal["Fresher", "Internship Experienced", "Experienced"] = Field(...)
     graduation_year: int | None = Field(...)
+    target_role: str | None = Field(default=None)
     skills: ResumeSkills = Field(...)
     experience: list[ResumeExperience] = Field(...)
     projects: list[ResumeProject] = Field(...)
@@ -1187,11 +1188,38 @@ def normalize_groq_interview_focus(data: dict[str, Any]) -> None:
         )
 
 
+def _resolve_target_role(
+    data: dict[str, Any],
+    user_target_role: str | None = None,
+) -> None:
+    """Set target_role from user input, else preserve any resume-derived role, else None."""
+    if isinstance(user_target_role, str) and user_target_role.strip():
+        data["target_role"] = user_target_role.strip()
+        return
+
+    existing = data.get("target_role")
+    if isinstance(existing, str) and existing.strip():
+        data["target_role"] = existing.strip()
+        return
+
+    experience = data.get("experience")
+    if isinstance(experience, list):
+        for record in experience:
+            if isinstance(record, dict) and record.get("needs_review") is not True:
+                role = record.get("role")
+                if isinstance(role, str) and role.strip():
+                    data["target_role"] = role.strip()
+                    return
+
+    data["target_role"] = None
+
+
 def _apply_post_processing(
     data: dict[str, Any],
     cleaned_text: str,
     *,
     ground_skills: bool = True,
+    target_role: str | None = None,
 ) -> dict[str, Any]:
     """Apply deterministic post-processing and validate the final output with Pydantic."""
     sections = parse_resume_sections(cleaned_text) if cleaned_text else {}
@@ -1211,6 +1239,7 @@ def _apply_post_processing(
     normalize_groq_skills(data)
     normalize_groq_primary_domains(data)
     normalize_groq_interview_focus(data)
+    _resolve_target_role(data, target_role)
     return ResumeExtractionOutput.model_validate(data).model_dump()
 
 
@@ -3555,7 +3584,7 @@ def _payload_contains_pii(payload: dict[str, Any], pii_values: list[str] | None)
     return any(value.casefold() in blob_cf for value in pii_values if value)
 
 
-async def analyze_resume_with_groq(text: str) -> dict:
+async def analyze_resume_with_groq(text: str, target_role: str | None = None) -> dict:
     """Return the standalone extraction contract with Pydantic validation and local fallback."""
     text = _clean_resume_text(text)
 
@@ -3565,6 +3594,7 @@ async def analyze_resume_with_groq(text: str) -> dict:
         _build_local_fallback_output(text),
         text,
         ground_skills=False,
+        target_role=target_role,
     )
 
     model = os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL
@@ -3603,7 +3633,7 @@ async def analyze_resume_with_groq(text: str) -> dict:
                 client, model, masked_text, pii_values=pii_values, diag_state=diag_state
             )
         logger.info("Resume extraction succeeded via Groq (model=%s).", model)
-        return _apply_post_processing(parsed.model_dump(), text)
+        return _apply_post_processing(parsed.model_dump(), text, target_role=target_role)
     except Exception as exc:
         if isinstance(exc, httpx.HTTPStatusError):
             failure_http_status: int | str = exc.response.status_code

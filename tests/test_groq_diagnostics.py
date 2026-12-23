@@ -132,7 +132,7 @@ def test_location_label_does_not_trigger_pii_block(monkeypatch, caplog):
         result = asyncio.run(gre.analyze_resume_with_groq(resume_with_body_location))
 
     assert result["status"] == "valid"
-    assert "target_role" not in result
+    assert result["target_role"] is None
     assert len(calls) == 1
     assert "groq_called=true" in caplog.text
     assert "model=openai/gpt-oss-120b" in caplog.text
@@ -219,7 +219,7 @@ def test_api_stage_failures_set_groq_called_true_and_log_category(
         result = asyncio.run(gre.analyze_resume_with_groq(SYNTHETIC_RESUME))
 
     assert result["status"] == "valid"
-    assert "target_role" not in result
+    assert result["target_role"] is None
     assert len(calls) == 1
     assert "groq_called=true" in caplog.text
     assert "model=openai/gpt-oss-120b" in caplog.text
@@ -263,7 +263,7 @@ def test_call_groq_single_uses_max_completion_tokens_8192_without_max_tokens(mon
     result = asyncio.run(gre.analyze_resume_with_groq(SYNTHETIC_RESUME))
 
     assert result["status"] == "valid"
-    assert "target_role" not in result
+    assert result["target_role"] is None
     assert len(calls) == 1
     assert calls[0]["max_completion_tokens"] == 8192
     assert "max_tokens" not in calls[0]
