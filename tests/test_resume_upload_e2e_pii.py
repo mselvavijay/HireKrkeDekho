@@ -301,3 +301,75 @@ def test_upload_docx_footer_preserves_non_pii_and_redacts_distinct_header_and_fo
     assert "Page 1 of 1" in outgoing_text
     assert "VIT Bhopal" in outgoing_text
     assert "ReviewLens AI" in outgoing_text
+
+
+@pytest.mark.parametrize(
+    ("target_role", "expected_role"),
+    [
+        ("  Backend Engineer  ", "Backend Engineer"),
+        ("   ", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_upload_resume_accepts_optional_target_role_without_injecting_into_evidence(
+    monkeypatch,
+    target_role,
+    expected_role,
+):
+    resume_text = (
+        "EDUCATION\n"
+        "B.Tech CSE, VIT Bhopal, 2027\n\n"
+        "SKILLS\n"
+        "Python, FastAPI\n\n"
+        "PROJECTS\n"
+        "ReviewLens AI\n"
+        "Built with Python and FastAPI.\n"
+    )
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(
+        gre,
+        "AsyncGroq",
+        _make_fake_async_groq(_valid_student_internship_json(), calls),
+    )
+
+    client = TestClient(app)
+    post_kwargs = {
+        "files": {"file": ("resume.txt", resume_text.encode("utf-8"), "text/plain")},
+    }
+    if target_role is not None:
+        post_kwargs["data"] = {"target_role": target_role}
+
+    res = client.post("/interview/upload-resume", **post_kwargs)
+
+    assert res.status_code == 200
+    assert len(calls) == 1
+    user_content = calls[0]["messages"][1]["content"]
+    before_resume, resume_section = user_content.split("RESUME TEXT:\n", 1)
+    assert "Backend Engineer" not in resume_section
+    assert "ReviewLens AI" in resume_section
+
+    body = res.json()
+    if expected_role is not None:
+        assert "TARGET ROLE (user-provided metadata, NOT resume evidence): Backend Engineer" in before_resume
+        assert body["target_role"] == expected_role
+    else:
+        assert "TARGET ROLE" not in before_resume
+        assert "target_role" not in body
+
+
+@pytest.mark.parametrize(
+    ("raw_role", "expected"),
+    [
+        ("Backend\nEngineer", "Backend Engineer"),
+        ("Backend\r\n\t Engineer", "Backend Engineer"),
+        ("Backend\x00\x1fEngineer\x7f", "Backend Engineer"),
+        (" \t\r\n\x00 ", None),
+        ("A" * 150, "A" * 120),
+        (("A" * 119) + " B", "A" * 119),
+    ],
+)
+def test_normalize_target_role_sanitizes_control_chars_whitespace_and_length(raw_role, expected):
+    assert gre._normalize_target_role(raw_role) == expected

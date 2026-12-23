@@ -322,3 +322,28 @@ def test_sanitize_fallback_entity_preserves_ordinary_label_words():
         gre._sanitize_fallback_entity("Example Corp - Example User", ["Example User"])
         == "Example Corp - [REDACTED]"
     )
+
+
+def test_fallback_preserves_target_role_without_altering_evidence(monkeypatch):
+    resume = (
+        "EDUCATION\n"
+        "B.Tech CSE, VIT Bhopal, 2027\n\n"
+        "SKILLS\n"
+        "Python, FastAPI\n\n"
+        "PROJECTS\n"
+        "ReviewLens AI\n"
+        "Built with Python and FastAPI.\n"
+    )
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(gre, "AsyncGroq", _make_429_async_groq(calls))
+
+    result = asyncio.run(
+        gre.analyze_resume_with_groq(resume, target_role="  Kubernetes Architect  ")
+    )
+
+    assert len(calls) == 1
+    assert result["target_role"] == "Kubernetes Architect"
+    assert "Kubernetes" not in _flattened_skills(result)
+    assert result["experience"] == []

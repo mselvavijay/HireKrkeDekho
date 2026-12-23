@@ -752,3 +752,35 @@ def test_interview_focus_handles_malformed_and_missing_context_safely():
     mixed = {"interview_context": {"interview_focus": [None, 123, "  Python  ", ""]}}
     gre.normalize_groq_interview_focus(mixed)
     assert mixed["interview_context"]["interview_focus"] == ["Python"]
+
+
+def test_target_role_cannot_validate_unsupported_skills_or_experience():
+    resume = (
+        "EDUCATION\n"
+        "B.Tech CSE, Example University, 2027\n\n"
+        "SKILLS\n"
+        "Python, FastAPI\n"
+    )
+    payload = _make_payload(
+        experience=[
+            {
+                "company": "Kubernetes Corp",
+                "role": "Kubernetes Engineer",
+                "duration": "Jan 2024 - Dec 2024",
+                "responsibilities": ["Managed clusters."],
+                "technologies": ["Kubernetes"],
+                "metrics": [],
+            }
+        ],
+        graduation_year=2027,
+        candidate_category="Experienced",
+    )
+    payload["skills"]["tools_and_libraries"] = ["Kubernetes"]
+    payload["target_role"] = "Kubernetes Engineer"
+
+    result = gre._apply_post_processing(payload, resume)
+
+    assert result["target_role"] == "Kubernetes Engineer"
+    assert result["skills"]["tools_and_libraries"] == []
+    assert result["experience"][0]["needs_review"] is True
+    assert result["candidate_category"] == "Fresher"

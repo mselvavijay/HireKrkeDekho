@@ -865,6 +865,11 @@
     flex-direction: column;
     gap: 12px;
 }
+
+.resume-analysis-panel[hidden],
+.resume-start-controls[hidden] {
+    display: none !important;
+}
 .resume-analysis-section {
     padding: 12px 14px;
     border: 1px solid var(--border-highlight);
@@ -893,6 +898,9 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+}
+.resume-meta-item[hidden] {
+    display: none !important;
 }
 .resume-meta-item dt {
     font-size: 0.72rem;
