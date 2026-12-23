@@ -267,7 +267,6 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     ? data.graduation_year
                     : null
             );
-            setTextField('resume_target_role', data.target_role);
 
             // B. Skills
             const skills = data.skills && typeof data.skills === 'object' ? data.skills : {};
@@ -353,11 +352,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                         const title = document.createElement('span');
                         title.className = 'resume-record-title';
                         title.textContent = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'Untitled Project';
-                        const meta = document.createElement('span');
-                        meta.className = 'resume-record-meta';
-                        meta.textContent = typeof item.domain === 'string' && item.domain.trim() ? item.domain.trim() : 'Domain not specified';
                         header.appendChild(title);
-                        header.appendChild(meta);
                         card.appendChild(header);
 
                         appendSubblockChips(card, 'Technologies', item.technologies, 'No technologies listed.', 'resume-skill-chip--project');

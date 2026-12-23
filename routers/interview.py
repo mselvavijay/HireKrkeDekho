@@ -8,7 +8,6 @@ from fastapi.responses import JSONResponse
 from services.groq_resume_extractor import (
     MAX_FILE_BYTES,
     MAX_TEXT_CHARS,
-    _mask_pii_before_groq,
     analyze_resume_with_groq,
     clean_extracted_text,
     extract_docx_text,
@@ -76,22 +75,14 @@ async def upload_resume(file: UploadFile = File(...)):
             detail="No readable text found in the uploaded file.",
         )
 
-    masked_text, _ = _mask_pii_before_groq(cleaned_text)
-
-    if not masked_text.strip():
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="No usable text remains after privacy filtering.",
-        )
-
-    if len(masked_text) > MAX_TEXT_CHARS:
+    if len(cleaned_text) > MAX_TEXT_CHARS:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"Resume text exceeds the {MAX_TEXT_CHARS}-character limit.",
         )
 
     try:
-        extraction = await analyze_resume_with_groq(masked_text)
+        extraction = await analyze_resume_with_groq(cleaned_text)
 
     except ValueError as exc:
         raise HTTPException(

@@ -52,6 +52,8 @@ from services.resume_extractor import (
     _is_genuine_experience_evidence,
     _is_grounded_in_text,
     _is_valid_technical_skill,
+    infer_project_domain,
+    is_technical_domain_supported,
     _NEGATIVE_OR_SEEKING_EXPERIENCE_RE,
     _normalize_text_for_matching,
     _split_employment_blocks,
@@ -62,6 +64,7 @@ from services.resume_extractor import (
     _verify_title_in_block,
     _CALENDAR_DATE_RANGE_RE,
     _CORP_SUFFIX_RE,
+    _INSTITUTION_RE,
     _QUANTITATIVE_DETAIL_RE,
     _extract_skills_from_lines,
     _is_employer_candidate_line,
@@ -88,13 +91,10 @@ RESUME_SCHEMA: dict[str, Any] = {
         "status": {"type": "string", "enum": ["valid", "invalid", "needs_review"]},
         "candidate_category": {
             "type": "string",
-            "enum": ["Fresher", "Experienced", "Student", "Unknown"],
+            "enum": ["Fresher", "Internship Experienced", "Experienced"],
         },
         "graduation_year": {
             "anyOf": [{"type": "integer"}, {"type": "null"}]
-        },
-        "target_role": {
-            "anyOf": [{"type": "string"}, {"type": "null"}]
         },
         "skills": {
             "type": "object",
@@ -135,12 +135,11 @@ RESUME_SCHEMA: dict[str, Any] = {
                 "type": "object",
                 "properties": {
                     "name": {"type": "string"},
-                    "domain": {"anyOf": [{"type": "string"}, {"type": "null"}]},
                     "technologies": {"type": "array", "items": {"type": "string"}},
                     "contributions": {"type": "array", "items": {"type": "string"}},
                     "metrics": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["name", "domain", "technologies", "contributions", "metrics"],
+                "required": ["name", "technologies", "contributions", "metrics"],
                 "additionalProperties": False,
             },
         },
@@ -164,7 +163,7 @@ RESUME_SCHEMA: dict[str, Any] = {
         },
     },
     "required": [
-        "status", "candidate_category", "graduation_year", "target_role",
+        "status", "candidate_category", "graduation_year",
         "skills", "experience", "projects", "achievements", "interview_context"
     ],
     "additionalProperties": False,
@@ -188,17 +187,15 @@ Rules:
 - Use empty arrays when information is absent.
 - Use null for unknown scalar values.
 - candidate_category:
-  * Fresher: no meaningful full-time professional experience is stated.
-  * Experienced: professional work experience is stated.
-  * Student: currently studying and category cannot confidently be called Fresher.
-  * Unknown: insufficient evidence.
+  * Fresher: neither verified full-time employment nor verified internship experience is stated.
+  * Internship Experienced: at least one verified internship is stated, with no verified full-time employment.
+  * Experienced: at least one verified full-time employment record is stated.
 - graduation_year is the expected or stated graduation year only when explicit.
-- target_role should be extracted when a target role is explicitly stated (including in a summary or objective, e.g., "seeking for AI/ML role" -> "AI/ML"), and must be null when none is explicitly stated; never infer a target role from skills or projects.
 - Separate programming languages, frameworks, tools/libraries, and concepts.
 - Do not classify every keyword as a framework. For example, Python and Java
   are programming languages; React and Express are frameworks/libraries;
   Git and VS Code are tools; NLP and REST APIs are concepts.
-- In projects, preserve the actual project name, domain, technologies,
+- In projects, preserve the actual project name, technologies,
   contributions and measurable results. Do not invent metrics.
 - Put internships and employment under experience when the resume explicitly
   describes them as work/internship experience. Do not put academic projects there.
@@ -206,6 +203,9 @@ Rules:
   competitive results. Do not duplicate ordinary skills.
 - interview_context must be evidence-based. strongest_skills should contain
   up to five well-supported skills, not guesses.
+- interview_context.primary_domains should list up to 5 canonical technical
+  domains supported by the candidate's projects or verified work experience
+  (never application purposes or generic buckets like Automation).
 - interview_focus should list 3 to 6 concise, evidence-based interview focus
   areas derived from the candidate's actual skills, work/internship
   experience, project technologies, project contributions, and primary domains
@@ -216,7 +216,7 @@ Rules:
 SPELLING ERRORS AND TYPO HANDLING:
 - Do not reject an otherwise valid resume merely because it contains spelling mistakes, grammatical errors, inconsistent capitalization, or formatting issues.
 - Tolerate minor spelling mistakes when extracting resume information.
-- Correct an obvious spelling mistake in a skill, technology, project domain, job title, or other field only when the intended term is strongly supported by surrounding context.
+- Correct an obvious spelling mistake in a skill, technology, job title, or other field only when the intended term is strongly supported by surrounding context.
 - Normalize clearly identifiable technology names to their standard spelling. For example, "Pyhton" to "Python" and "Machin Learning" to "Machine Learning".
 - Never use spelling correction as a reason to invent or add information that is not supported by the resume.
 - If a term is ambiguous, unfamiliar, or could refer to multiple technologies, do not guess its intended meaning.
@@ -374,10 +374,9 @@ class ExtractedSkillRecord(BaseModel):
 class GroqResumeExtraction(BaseModel):
     candidate_category: Literal[
         "Fresher",
+        "Internship Experienced",
         "Experienced",
-        "Graduated but not Experienced",
-        "Needs Review",
-    ] = "Needs Review"
+    ] = "Fresher"
     graduation_year: int | None = None
     experience_evidence: list[str] = Field(default_factory=list)
     employment_records: list[ExtractedEmploymentRecord] = Field(default_factory=list)
@@ -480,7 +479,6 @@ class ResumeExperience(StrictResumeModel):
 
 class ResumeProject(StrictResumeModel):
     name: str = Field(...)
-    domain: str | None = Field(...)
     technologies: list[str] = Field(...)
     contributions: list[str] = Field(...)
     metrics: list[str] = Field(...)
@@ -495,9 +493,8 @@ class ResumeInterviewContext(StrictResumeModel):
 
 class ResumeExtractionOutput(StrictResumeModel):
     status: Literal["valid", "invalid", "needs_review"] = Field(...)
-    candidate_category: Literal["Fresher", "Experienced", "Student", "Unknown"] = Field(...)
+    candidate_category: Literal["Fresher", "Internship Experienced", "Experienced"] = Field(...)
     graduation_year: int | None = Field(...)
-    target_role: str | None = Field(...)
     skills: ResumeSkills = Field(...)
     experience: list[ResumeExperience] = Field(...)
     projects: list[ResumeProject] = Field(...)
@@ -532,10 +529,14 @@ def extract_docx_text(file_bytes: bytes) -> str:
             cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
             if cells:
                 parts.append(" | ".join(cells))
+    footer_lines: list[str] = []
     for section in doc.sections:
         for paragraph in section.footer.paragraphs:
             if paragraph.text.strip():
-                parts.append(paragraph.text.strip())
+                footer_lines.append(paragraph.text.strip())
+    if footer_lines:
+        parts.append("--- Footer ---")
+        parts.extend(footer_lines)
     return "\n".join(parts).strip()
 
 
@@ -550,16 +551,6 @@ def _clean_resume_text(text: str) -> str:
 
 
 _START_YEAR_RE = re.compile(r"(?<!\d)((?:19|20|21)\d{2})(?!\d)")
-_TARGET_ROLE_PATTERNS = (
-    re.compile(
-        r"(?i)\b(?:seeking|looking)\s+(?:for\s+)?(?:an?\s+)?"
-        r"([A-Za-z0-9][A-Za-z0-9/+#.& -]{1,50}?)\s+(?:role|position|opportunity|opening)\b"
-    ),
-    re.compile(
-        r"(?i)\b(?:target\s+role|role\s+sought)\s*[:\-]\s*"
-        r"([A-Za-z0-9][A-Za-z0-9/+#.& -]{1,50}?)(?:\s*(?:[.,\n]|$))"
-    ),
-)
 
 
 def _extract_start_year(duration: Any) -> int | None:
@@ -581,22 +572,20 @@ def flag_future_employment_records(data: dict[str, Any]) -> None:
             record["review_reason"] = "Employment start year is in the future."
 
 
-def extract_explicit_target_role(text: str) -> str | None:
-    """Extract an explicitly stated target role from cleaned resume text."""
-    if not isinstance(text, str) or not text.strip():
-        return None
-    for pattern in _TARGET_ROLE_PATTERNS:
-        match = pattern.search(text)
-        if match:
-            role = " ".join(match.group(1).split()).strip(" -:,.")
-            if role:
-                return role
-    return None
+_INTERNSHIP_ROLE_RE = re.compile(
+    r"\b(?:intern|internship|trainee|apprentice|apprenticeship|co-?op)\b",
+    re.IGNORECASE,
+)
+_VOLUNTEER_ROLE_RE = re.compile(
+    r"\bvolunteer(?:ing)?\b",
+    re.IGNORECASE,
+)
 
 
-def _has_verified_experience(experience: Any) -> bool:
+def _verified_full_time_records(experience: Any) -> list[dict[str, Any]]:
     if not isinstance(experience, list):
-        return False
+        return []
+    verified: list[dict[str, Any]] = []
     for record in experience:
         if not isinstance(record, dict):
             continue
@@ -604,29 +593,624 @@ def _has_verified_experience(experience: Any) -> bool:
             continue
         company = record.get("company")
         role = record.get("role")
-        if isinstance(company, str) and company.strip() and isinstance(role, str) and role.strip():
+        if (
+            isinstance(company, str)
+            and company.strip()
+            and isinstance(role, str)
+            and role.strip()
+            and not _INTERNSHIP_ROLE_RE.search(role)
+            and not _VOLUNTEER_ROLE_RE.search(role)
+        ):
+            verified.append(record)
+    return verified
+
+
+def _verified_internship_records(experience: Any) -> list[dict[str, Any]]:
+    if not isinstance(experience, list):
+        return []
+    verified: list[dict[str, Any]] = []
+    for record in experience:
+        if not isinstance(record, dict):
+            continue
+        if record.get("needs_review") is True:
+            continue
+        company = record.get("company")
+        role = record.get("role")
+        if (
+            isinstance(company, str)
+            and company.strip()
+            and isinstance(role, str)
+            and role.strip()
+            and _INTERNSHIP_ROLE_RE.search(role)
+            and not _VOLUNTEER_ROLE_RE.search(role)
+        ):
+            verified.append(record)
+    return verified
+
+
+def _has_verified_experience(experience: Any) -> bool:
+    return bool(_verified_full_time_records(experience))
+
+
+def normalize_candidate_category(data: dict[str, Any]) -> None:
+    """Enforce deterministic candidate_category rules using verified full-time and internship records."""
+    experience = data.get("experience")
+    if _has_verified_experience(experience):
+        data["candidate_category"] = "Experienced"
+        return
+    if _verified_internship_records(experience):
+        data["candidate_category"] = "Internship Experienced"
+        return
+    data["candidate_category"] = "Fresher"
+
+
+def normalize_experience_level(data: dict[str, Any]) -> None:
+    """Enforce consistency between candidate_category and interview_context.experience_level."""
+    ic = data.get("interview_context")
+    if not isinstance(ic, dict):
+        return
+
+    category = data.get("candidate_category")
+    if category in {"Fresher", "Internship Experienced"}:
+        ic["experience_level"] = "Entry Level"
+        return
+
+    if category != "Experienced":
+        ic["experience_level"] = "Unknown"
+        return
+
+    verified = _verified_full_time_records(data.get("experience"))
+    if not verified:
+        ic["experience_level"] = "Unknown"
+        return
+
+    current_level = ic.get("experience_level")
+    if current_level == "Mid Level":
+        return
+
+    ic["experience_level"] = "Unknown"
+
+
+_SKILL_CATEGORY_ORDER = (
+    "programming_languages",
+    "frameworks",
+    "tools_and_libraries",
+    "concepts",
+)
+
+
+_SKILL_CATEGORY_PREFIX_RE = re.compile(
+    r"^(?:"
+    r"backend\s*&\s*frameworks|"
+    r"tools\s*&\s*cloud|"
+    r"programming\s+languages|"
+    r"frameworks\s*&\s*libraries|"
+    r"databases\s*&\s*storage|"
+    r"cloud\s*&\s*devops"
+    r")\s*:?\s+(.+)$",
+    re.IGNORECASE,
+)
+_SKILL_CATEGORY_WRAPPER_RE = re.compile(
+    r"^(?:vector\s+databases|databases|frameworks|tools|libraries|languages|cloud)\s*\(([^()]+)$",
+    re.IGNORECASE,
+)
+
+
+def _sanitize_groq_skill(raw: str) -> str | None:
+    """Clean conservative formatting defects in a skill string, or return None if structurally malformed."""
+    cleaned = " ".join(raw.split())
+    if not cleaned:
+        return None
+    prefix_match = _SKILL_CATEGORY_PREFIX_RE.match(cleaned)
+    if prefix_match:
+        cleaned = prefix_match.group(1).strip()
+    if cleaned.count("(") > cleaned.count(")"):
+        wrapper_match = _SKILL_CATEGORY_WRAPPER_RE.match(cleaned)
+        if wrapper_match:
+            cleaned = wrapper_match.group(1).strip()
+    while cleaned.endswith(")") and cleaned.count(")") > cleaned.count("("):
+        cleaned = cleaned[:-1].strip()
+    if not cleaned or cleaned.count("(") != cleaned.count(")"):
+        return None
+    return cleaned
+
+
+def normalize_groq_skills(data: dict[str, Any]) -> None:
+    """Normalize whitespace and deduplicate skills across categories and strongest_skills."""
+    seen: set[str] = set()
+    skills = data.get("skills")
+    if isinstance(skills, dict):
+        for category in _SKILL_CATEGORY_ORDER:
+            raw_items = skills.get(category)
+            if not isinstance(raw_items, list):
+                continue
+            deduped: list[str] = []
+            for raw in raw_items:
+                if not isinstance(raw, str):
+                    continue
+                cleaned = _sanitize_groq_skill(raw)
+                if not cleaned:
+                    continue
+                key = cleaned.casefold()
+                if key in seen:
+                    continue
+                seen.add(key)
+                deduped.append(cleaned)
+            skills[category] = deduped
+
+    supported_keys = set(seen)
+    for section_key in ("projects", "experience"):
+        records = data.get(section_key)
+        if not isinstance(records, list):
+            continue
+        for rec in records:
+            if not isinstance(rec, dict):
+                continue
+            techs = rec.get("technologies")
+            if not isinstance(techs, list):
+                continue
+            for raw in techs:
+                if not isinstance(raw, str):
+                    continue
+                cleaned = " ".join(raw.split())
+                if cleaned:
+                    supported_keys.add(cleaned.casefold())
+
+    ic = data.get("interview_context")
+    if isinstance(ic, dict):
+        strongest = ic.get("strongest_skills")
+        if isinstance(strongest, list):
+            supported_strongest: list[str] = []
+            for raw in strongest:
+                if not isinstance(raw, str):
+                    continue
+                cleaned = _sanitize_groq_skill(raw)
+                if cleaned and cleaned.casefold() in supported_keys:
+                    supported_strongest.append(cleaned)
+            ic["strongest_skills"] = _dedupe_normalized_ci(supported_strongest, limit=5)
+
+
+_CANONICAL_DOMAIN_SYNONYMS: dict[str, str] = {
+    "computer vision": "Computer Vision",
+    "cv": "Computer Vision",
+    "image processing": "Computer Vision",
+    "computer vision / image processing": "Computer Vision",
+    "devops": "DevOps / CI/CD",
+    "dev ops": "DevOps / CI/CD",
+    "ci/cd": "DevOps / CI/CD",
+    "ci / cd": "DevOps / CI/CD",
+    "devops / ci/cd": "DevOps / CI/CD",
+    "devops & ci/cd": "DevOps / CI/CD",
+    "site reliability engineering": "DevOps / CI/CD",
+    "sre": "DevOps / CI/CD",
+    "generative ai": "Generative AI",
+    "gen ai": "Generative AI",
+    "genai": "Generative AI",
+    "generative artificial intelligence": "Generative AI",
+    "natural language processing (nlp)": "Natural Language Processing (NLP)",
+    "natural language processing": "Natural Language Processing (NLP)",
+    "nlp": "Natural Language Processing (NLP)",
+    "full-stack web development": "Full-Stack Web Development",
+    "full stack web development": "Full-Stack Web Development",
+    "full-stack development": "Full-Stack Web Development",
+    "full stack development": "Full-Stack Web Development",
+    "full-stack": "Full-Stack Web Development",
+    "full stack": "Full-Stack Web Development",
+    "data analytics / business intelligence": "Data Analytics / Business Intelligence",
+    "data analytics & business intelligence": "Data Analytics / Business Intelligence",
+    "data analytics": "Data Analytics / Business Intelligence",
+    "business intelligence": "Data Analytics / Business Intelligence",
+    "bi": "Data Analytics / Business Intelligence",
+    "bi / analytics": "Data Analytics / Business Intelligence",
+    "machine learning": "Machine Learning",
+    "ml": "Machine Learning",
+    "ai/ml": "Machine Learning",
+    "ai / ml": "Machine Learning",
+    "predictive modeling": "Machine Learning",
+    "predictive modelling": "Machine Learning",
+    "backend development": "Backend Development",
+    "back-end development": "Backend Development",
+    "backend": "Backend Development",
+    "frontend development": "Frontend Development",
+    "front-end development": "Frontend Development",
+    "frontend": "Frontend Development",
+    "web development": "Web Development",
+    "web dev": "Web Development",
+    "cloud computing": "Cloud Computing",
+    "cloud engineering": "Cloud Computing",
+    "deep learning": "Deep Learning",
+    "data science": "Data Science",
+    "mobile development": "Mobile Development",
+    "mobile app development": "Mobile Development",
+    "distributed systems": "Distributed Systems",
+    "embedded systems": "Embedded Systems",
+    "multi-agent systems": "Multi-Agent Systems",
+    "speech processing": "Speech Processing",
+}
+
+
+def _normalize_domain_label(raw: Any) -> str | None:
+    """Map a recognized technical domain or synonym to its canonical label."""
+    if not isinstance(raw, str):
+        return None
+    cleaned = " ".join(raw.split())
+    if not cleaned:
+        return None
+    return _CANONICAL_DOMAIN_SYNONYMS.get(cleaned.casefold())
+
+
+def normalize_groq_primary_domains(data: dict[str, Any]) -> None:
+    """Ground `interview_context.primary_domains` in independently inferred project and verified employment evidence."""
+    ic = data.get("interview_context")
+    if not isinstance(ic, dict):
+        return
+
+    projects = data.get("projects")
+    inferred_project_domains: list[str] = []
+    project_evidence: list[tuple[list[str], list[str], list[str]]] = []
+    if isinstance(projects, list):
+        for proj in projects:
+            if not isinstance(proj, dict):
+                continue
+            p_techs = [t for t in (proj.get("technologies") or []) if isinstance(t, str) and t.strip()]
+            p_contribs = [c for c in (proj.get("contributions") or []) if isinstance(c, str) and c.strip()]
+            p_metrics = [m for m in (proj.get("metrics") or []) if isinstance(m, str) and m.strip()]
+            project_evidence.append((p_techs, p_contribs, p_metrics))
+            inferred_proj = infer_project_domain(p_techs, p_contribs, p_metrics)
+            if inferred_proj:
+                inferred_project_domains.append(inferred_proj)
+
+    exp = data.get("experience")
+    verified_exp = _verified_full_time_records(exp) + _verified_internship_records(exp)
+    emp_evidence: list[tuple[list[str], list[str]]] = []
+    emp_inferred_domains: list[str] = []
+    for rec in verified_exp:
+        rec_techs = [t for t in (rec.get("technologies") or []) if isinstance(t, str) and t.strip()]
+        rec_role = rec.get("role") if isinstance(rec.get("role"), str) else ""
+        rec_resps = [r for r in (rec.get("responsibilities") or []) if isinstance(r, str) and r.strip()]
+        rec_tasks = ([rec_role.strip()] if rec_role.strip() else []) + rec_resps
+        emp_evidence.append((rec_techs, rec_tasks))
+        inferred_emp = infer_project_domain(rec_techs, rec_tasks)
+        if inferred_emp:
+            emp_inferred_domains.append(inferred_emp)
+
+    validated_keys = {d.casefold() for d in inferred_project_domains} | {
+        d.casefold() for d in emp_inferred_domains
+    }
+
+    grounded: list[str] = []
+    raw_primary = ic.get("primary_domains")
+    if isinstance(raw_primary, list):
+        for raw in raw_primary:
+            canonical = _normalize_domain_label(raw)
+            if not canonical:
+                continue
+            is_supported = (
+                canonical.casefold() in validated_keys
+                or any(
+                    is_technical_domain_supported(canonical, p_techs, p_contribs, p_metrics)
+                    for p_techs, p_contribs, p_metrics in project_evidence
+                )
+                or any(
+                    is_technical_domain_supported(canonical, e_techs, e_tasks)
+                    for e_techs, e_tasks in emp_evidence
+                )
+            )
+            if is_supported:
+                grounded.append(canonical)
+
+    grounded.extend(inferred_project_domains)
+    grounded.extend(emp_inferred_domains)
+    ic["primary_domains"] = _dedupe_normalized_ci(grounded, limit=5)
+
+
+def flag_ungrounded_employment_records(
+    data: dict[str, Any],
+    sections: dict[str, list[str]],
+    cleaned_text: str,
+    *,
+    check_internship_role: bool = True,
+) -> None:
+    """Flag employment records whose employer is not grounded in the resume text."""
+    if not cleaned_text:
+        return
+    exp_lines = (sections.get("experience") or []) + (sections.get("internships") or [])
+    exp_text = "\n".join(exp_lines) if exp_lines else cleaned_text
+    norm_exp_text = _normalize_text_for_matching(exp_text)
+    norm_only_exp = _normalize_text_for_matching("\n".join(sections.get("experience") or []))
+    norm_only_intern = (
+        _normalize_text_for_matching("\n".join(sections.get("internships") or []))
+        if check_internship_role
+        else ""
+    )
+    for record in data.get("experience", []):
+        if not isinstance(record, dict) or record.get("needs_review") is True:
+            continue
+        company = record.get("company")
+        if not isinstance(company, str) or not company.strip():
+            continue
+        norm_company = _normalize_text_for_matching(company)
+        if not norm_company:
+            continue
+        pattern = r"(?<![A-Za-z0-9])" + re.escape(norm_company) + r"(?![A-Za-z0-9])"
+        if not re.search(pattern, norm_exp_text):
+            record["needs_review"] = True
+            record["review_reason"] = "Employment employer is not grounded in resume text."
+            continue
+        if check_internship_role and norm_only_intern:
+            role = record.get("role")
+            if (
+                isinstance(role, str)
+                and role.strip()
+                and not _INTERNSHIP_ROLE_RE.search(role)
+                and not _VOLUNTEER_ROLE_RE.search(role)
+                and re.search(pattern, norm_only_intern)
+                and not (norm_only_exp and re.search(pattern, norm_only_exp))
+            ):
+                record["needs_review"] = True
+                record["review_reason"] = "Employment role conflicts with resume internship section."
+
+
+def ground_graduation_year(
+    data: dict[str, Any],
+    sections: dict[str, list[str]],
+    cleaned_text: str,
+) -> None:
+    """Clear graduation_year when it is not supported by education or resume text."""
+    if not cleaned_text:
+        return
+    grad_year = data.get("graduation_year")
+    if not isinstance(grad_year, int) or isinstance(grad_year, bool):
+        return
+    edu_lines = sections.get("education") or []
+    year_re = re.compile(rf"(?<!\d){grad_year}(?!\d)")
+    if edu_lines:
+        edu_text = "\n".join(edu_lines)
+        extracted_year, _ = _extract_graduation_year(sections)
+        if not year_re.search(edu_text) and extracted_year != grad_year:
+            data["graduation_year"] = None
+    elif not year_re.search(cleaned_text):
+        data["graduation_year"] = None
+
+
+_SKILL_EVIDENCE_SECTIONS = (
+    "skills",
+    "projects",
+    "experience",
+    "internships",
+    "education",
+    "certifications",
+    "summary",
+)
+_LEARNING_CLAUSE_RE = re.compile(
+    r"\b(?:currently\s+learning|(?:eager|willing|planning)\s+to\s+learn)\b"
+    r"(?:[^.;\n|,]|\,(?!\s+[A-Za-z0-9][A-Za-z0-9_+#.-]*(?:\s+[A-Za-z0-9_+#.-]+)*\s+"
+    r"(?:experience|expertise|proficiency|skills?|developer|engineer|backend|frontend|full[- ]?stack)\b))*",
+    re.IGNORECASE,
+)
+_SKILL_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_+#.-]{3,}")
+_TECH_CONTEXT_LINE_RE = re.compile(
+    r"\b(?:technologies?|tech\s+stack|tools?|frameworks?|languages?|libraries|stack|"
+    r"(?:built|developed|implemented|written|deployed)(?:\s+\S+){0,3}\s+(?:with|using|in))\b",
+    re.IGNORECASE,
+)
+
+
+def _extract_skill_tokens(text: str) -> set[str]:
+    """Extract lowercase tokens while preserving internal dots (e.g. Node.js) and stripping trailing periods."""
+    return {
+        tok
+        for m in _SKILL_TOKEN_RE.finditer(text)
+        if (tok := m.group(0).rstrip(".").casefold()) and len(tok) >= 4
+    }
+
+
+def _is_edit_distance_one(a: str, b: str) -> bool:
+    """Return True when two lowercase words differ by one edit or adjacent transposition."""
+    if a == b:
+        return False
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la == lb:
+        diffs = [i for i in range(la) if a[i] != b[i]]
+        if len(diffs) == 1:
+            return True
+        return (
+            len(diffs) == 2
+            and diffs[1] == diffs[0] + 1
+            and a[diffs[0]] == b[diffs[1]]
+            and a[diffs[1]] == b[diffs[0]]
+        )
+    short, long = (a, b) if la < lb else (b, a)
+    i = j = diffs = 0
+    while i < len(short) and j < len(long):
+        if short[i] != long[j]:
+            diffs += 1
+            if diffs > 1:
+                return False
+            j += 1
+        else:
+            i += 1
+            j += 1
+    return True
+
+
+def _build_skill_evidence_text(
+    sections: dict[str, list[str]],
+    cleaned_text: str,
+) -> tuple[str, str]:
+    """Collect (full_evidence_text, tech_context_text) excluding company descriptions and learning clauses."""
+    labeled_lines: list[tuple[str, str]] = []
+    for sec in _SKILL_EVIDENCE_SECTIONS:
+        for line in sections.get(sec) or []:
+            labeled_lines.append((sec, line))
+    if not labeled_lines:
+        labeled_lines = [("body", line) for line in cleaned_text.splitlines()]
+
+    evidence_lines: list[str] = []
+    tech_context_lines: list[str] = []
+    for sec, raw_line in labeled_lines:
+        stripped = _strip_bullet_prefix(raw_line).strip()
+        if not stripped:
+            continue
+        if _COMPANY_DESCRIPTION_RE.match(stripped):
+            continue
+        if _NEGATIVE_OR_SEEKING_EXPERIENCE_RE.search(stripped):
+            continue
+        cleaned_line = _LEARNING_CLAUSE_RE.sub("", stripped).strip()
+        if cleaned_line:
+            evidence_lines.append(cleaned_line)
+            if sec == "skills" or (
+                sec in {"projects", "experience", "internships"}
+                and _TECH_CONTEXT_LINE_RE.search(cleaned_line)
+            ):
+                tech_context_lines.append(cleaned_line)
+    return "\n".join(evidence_lines), "\n".join(tech_context_lines)
+
+
+def _is_groq_skill_grounded(
+    skill: str,
+    evidence_text: str,
+    fuzzy_evidence_tokens: set[str],
+    sections: dict[str, list[str]],
+) -> bool:
+    """Return True if a Groq skill is valid and supported by resume evidence or safe typo match."""
+    cleaned = _sanitize_groq_skill(skill)
+    if not cleaned:
+        return False
+    if not _is_valid_technical_skill(cleaned, sections=sections):
+        return False
+    if _is_skill_semantically_supported(cleaned, evidence_text):
+        return True
+
+    # Safe typo correction: single-word skills >= 5 chars, unambiguous edit distance 1
+    # against technical-context tokens only. Multiword skills never use fuzzy matching.
+    if len(cleaned) >= 5 and " " not in cleaned:
+        cand_cf = cleaned.casefold()
+        matches = {tok for tok in fuzzy_evidence_tokens if _is_edit_distance_one(cand_cf, tok)}
+        if len(matches) == 1:
             return True
     return False
 
 
-def normalize_candidate_category(data: dict[str, Any]) -> None:
-    """Enforce deterministic candidate_category rules using verified experience and graduation_year."""
-    if _has_verified_experience(data.get("experience")):
-        data["candidate_category"] = "Experienced"
+def ground_groq_skills(
+    data: dict[str, Any],
+    sections: dict[str, list[str]],
+    cleaned_text: str,
+) -> None:
+    """Filter Groq skills and strongest_skills against positive resume evidence."""
+    if not cleaned_text:
         return
+    evidence_text, tech_context_text = _build_skill_evidence_text(sections, cleaned_text)
+    if not evidence_text:
+        # Never fall back to unfiltered text; avoid indiscriminate deletion when no eligible text exists.
+        return
+    fuzzy_evidence_tokens = _extract_skill_tokens(tech_context_text)
 
-    grad_year = data.get("graduation_year")
-    if isinstance(grad_year, int) and not isinstance(grad_year, bool):
-        current_year = datetime.now().year
-        data["candidate_category"] = "Student" if grad_year > current_year else "Fresher"
+    skills = data.get("skills")
+    if isinstance(skills, dict):
+        for category in _SKILL_CATEGORY_ORDER:
+            raw_items = skills.get(category)
+            if not isinstance(raw_items, list):
+                continue
+            skills[category] = [
+                raw
+                for raw in raw_items
+                if isinstance(raw, str)
+                and _is_groq_skill_grounded(raw, evidence_text, fuzzy_evidence_tokens, sections)
+            ]
+
+    for section_key in ("projects", "experience"):
+        records = data.get(section_key)
+        if not isinstance(records, list):
+            continue
+        for rec in records:
+            if not isinstance(rec, dict):
+                continue
+            techs = rec.get("technologies")
+            if not isinstance(techs, list):
+                continue
+            rec["technologies"] = [
+                raw
+                for raw in techs
+                if isinstance(raw, str)
+                and _is_groq_skill_grounded(raw, evidence_text, fuzzy_evidence_tokens, sections)
+            ]
+
+    ic = data.get("interview_context")
+    if isinstance(ic, dict) and isinstance(ic.get("strongest_skills"), list):
+        ic["strongest_skills"] = [
+            raw
+            for raw in ic["strongest_skills"]
+            if isinstance(raw, str)
+            and _is_groq_skill_grounded(raw, evidence_text, fuzzy_evidence_tokens, sections)
+        ]
 
 
-def _apply_post_processing(data: dict[str, Any], cleaned_text: str) -> dict[str, Any]:
+_METRIC_NUMBER_RE = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
+
+
+def ground_groq_metrics(data: dict[str, Any], cleaned_text: str) -> None:
+    """Remove project and experience metrics containing numbers absent from resume text."""
+    if not cleaned_text:
+        return
+    supported_numbers = {
+        m.group(0).replace(",", "")
+        for m in _METRIC_NUMBER_RE.finditer(cleaned_text)
+    }
+    for section_key in ("projects", "experience"):
+        records = data.get(section_key)
+        if not isinstance(records, list):
+            continue
+        for rec in records:
+            if not isinstance(rec, dict):
+                continue
+            metrics = rec.get("metrics")
+            if not isinstance(metrics, list):
+                continue
+            rec["metrics"] = [
+                raw
+                for raw in metrics
+                if not isinstance(raw, str)
+                or not (nums := _METRIC_NUMBER_RE.findall(raw))
+                or all(n.replace(",", "") in supported_numbers for n in nums)
+            ]
+
+
+def normalize_groq_interview_focus(data: dict[str, Any]) -> None:
+    """Normalize whitespace, deduplicate case-insensitively, and cap interview_focus at six items."""
+    ic = data.get("interview_context")
+    if isinstance(ic, dict) and isinstance(ic.get("interview_focus"), list):
+        ic["interview_focus"] = _dedupe_normalized_ci(
+            ic["interview_focus"], limit=6
+        )
+
+
+def _apply_post_processing(
+    data: dict[str, Any],
+    cleaned_text: str,
+    *,
+    ground_skills: bool = True,
+) -> dict[str, Any]:
     """Apply deterministic post-processing and validate the final output with Pydantic."""
+    sections = parse_resume_sections(cleaned_text) if cleaned_text else {}
     flag_future_employment_records(data)
-    if not isinstance(data.get("target_role"), str) or not data["target_role"].strip():
-        data["target_role"] = extract_explicit_target_role(cleaned_text)
+    flag_ungrounded_employment_records(
+        data,
+        sections,
+        cleaned_text,
+        check_internship_role=ground_skills,
+    )
+    ground_graduation_year(data, sections, cleaned_text)
     normalize_candidate_category(data)
+    normalize_experience_level(data)
+    if ground_skills:
+        ground_groq_skills(data, sections, cleaned_text)
+        ground_groq_metrics(data, cleaned_text)
+    normalize_groq_skills(data)
+    normalize_groq_primary_domains(data)
+    normalize_groq_interview_focus(data)
     return ResumeExtractionOutput.model_validate(data).model_dump()
 
 
@@ -636,11 +1220,18 @@ def _groq_structured_output_schema() -> dict[str, Any]:
 
 
 _STANDALONE_SECTION_HEADING_RE = re.compile(
-    r"(?im)^\s*(SUMMARY|PROFILE|CAREER OBJECTIVE|OBJECTIVE|"
-    r"EDUCATION|ACADEMIC DETAILS|SKILLS|TECHNICAL SKILLS|"
-    r"PROJECTS|ACADEMIC PROJECTS|EXPERIENCE|WORK EXPERIENCE|"
-    r"INTERNSHIPS|CERTIFICATIONS|ACHIEVEMENTS|PUBLICATIONS|"
-    r"POSITIONS OF RESPONSIBILITY)\s*:?\s*$"
+    r"(?im)^[ \t]*(?:\d{1,2}[.)]?[ \t]+)?("
+    r"PROFESSIONAL[ \t]+SUMMARY|SUMMARY|PROFILE|CAREER[ \t]+OBJECTIVE|OBJECTIVE|"
+    r"EDUCATION|ACADEMIC[ \t]+DETAILS|"
+    r"TECHNICAL[ \t]+SKILLS|TECHNICAL[ \t]+EXPERTISE|CORE[ \t]+COMPETENCIES|"
+    r"SKILLS[ \t]*/[ \t]*TOOLS|TOOLS[ \t]+(?:&|AND)[ \t]+TECHNOLOGIES|SKILLS|"
+    r"ACADEMIC[ \t]+PROJECTS|PERSONAL[ \t]+PROJECTS|PROJECTS|"
+    r"WORK[ \t]+(?:&|AND)[ \t]+INTERNSHIP[ \t]+EXPERIENCE|WORK[ \t]+EXPERIENCE|"
+    r"PROFESSIONAL[ \t]+EXPERIENCE|EXPERIENCE|"
+    r"INTERNSHIPS|CERTIFICATIONS|"
+    r"LEADERSHIP[ \t]+(?:&|AND)[ \t]+ACHIEVEMENTS|ACHIEVEMENTS|"
+    r"PUBLICATIONS|POSITIONS[ \t]+OF[ \t]+RESPONSIBILITY"
+    r")[ \t]*[:\-–—]?[ \t]*$"
 )
 _STANDALONE_EMAIL_RE = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
 _STANDALONE_PHONE_RE = re.compile(r"(?<!\w)(?:\+?\d[\d\s().-]{7,}\d)(?!\w)")
@@ -649,35 +1240,316 @@ _STANDALONE_URL_RE = re.compile(
 )
 
 
+_NAME_PARTICLES = frozenset(
+    {"de", "del", "der", "van", "von", "la", "le", "da", "di", "bin", "al"}
+)
+_HEADER_CANDIDATE_NAME_RE = re.compile(
+    r"^(?:[^\W\d_]\.|[^\W\d_][^\W\d_’'-]*)"
+    r"(?:[ \t]+(?:[^\W\d_]\.|[^\W\d_][^\W\d_’'-]*)){1,5}$"
+)
+
+
+def _is_plausible_header_candidate_name(value: str) -> bool:
+    if not _HEADER_CANDIDATE_NAME_RE.fullmatch(value):
+        return False
+    words = value.split()
+    if all(w[0].isupper() or w.lower() in _NAME_PARTICLES for w in words):
+        return any(w[0].isupper() for w in words)
+    return all(w.islower() for w in words) and len(words) <= 4
+
+
+_CV_TITLE_RE = re.compile(r"^(?:resume|curriculum vitae|cv)$", re.IGNORECASE)
+_HEADER_ONLY_REDACTED_RE = re.compile(
+    r"^(?:(?:name|candidate|email|e-mail|phone|mobile|tel|linkedin|github|"
+    r"address|location|city|dob|date\s+of\s+birth|portfolio|website)\s*[:\-]?\s*|"
+    r"\[REDACTED\]|[\s|,;/•◦▪\-–—])+$",
+    re.IGNORECASE,
+)
+
+
+def _has_supporting_header_context(header_lines: list[str]) -> bool:
+    """Return True if lines contain CV title or contact signals supporting bare-name inference."""
+    for raw_line in header_lines:
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        if (
+            _CV_TITLE_RE.match(stripped)
+            or _EMAIL_MASK_RE.search(stripped)
+            or _PHONE_MASK_RE.search(stripped)
+            or _URL_MASK_RE.search(stripped)
+            or _SOCIAL_URL_MASK_RE.search(stripped)
+            or _SOCIAL_HANDLE_MASK_RE.search(stripped)
+            or _SOCIAL_LABEL_LINE_RE.match(stripped)
+            or _PERSON_LABEL_RE.search(stripped)
+            or _ADDRESS_LABEL_MASK_RE.match(stripped)
+            or _DOB_LABEL_RE.search(stripped)
+        ):
+            return True
+    return False
+
+
+_NAME_DELIMITER_RE = re.compile(r"\s*(?:\||•|◦|▪|;|\s{2,})\s*")
+_INLINE_CONTACT_BOUNDARY_RE = re.compile(
+    r"\s+(?="
+    r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+    r"|(?:\+?\d{1,3}[ \t.-]?)?\(?\d{3}\)?[ \t.-]?\d{3}[ \t.-]?\d{4}"
+    r"|(?:\+?91[ \t.-]?|0)?[6-9]\d{4}[ \t.-]?\d{5}"
+    r"|\+\d{1,3}[ \t.-]\(?\d{1,4}\)?(?:[ \t.-]\d{2,5}){2,4}"
+    r"|(?:https?://|www\.)\S+"
+    r"|(?:[\w-]+\.)?(?:linkedin\.com|github\.com)/\S+"
+    r")",
+    re.IGNORECASE,
+)
+_DOCX_FOOTER_MARKER = "--- Footer ---"
+_POST_HEADING_NON_PERSON_RE = re.compile(
+    r"\b(?:ai|ml|api|app|labs?|tech|technologies|solutions|systems|studio|studios|"
+    r"software|cloud|data|portal|platform|bot|engine|analytics|hackathon|project|"
+    r"group|ventures|digital|media|network|networks)\b",
+    re.IGNORECASE,
+)
+
+
+def _line_has_contact_signal(line: str) -> bool:
+    return bool(
+        _EMAIL_MASK_RE.search(line)
+        or _PHONE_MASK_RE.search(line)
+        or _URL_MASK_RE.search(line)
+        or _SOCIAL_URL_MASK_RE.search(line)
+        or _DOB_LABEL_RE.search(line)
+    )
+
+
+def _extract_candidate_name_from_line(
+    raw_line: str,
+    *,
+    reject_non_person_terms: bool = False,
+) -> str | None:
+    stripped = raw_line.strip()
+    if (
+        not stripped
+        or stripped == _DOCX_FOOTER_MARKER
+        or stripped.lower() in _NON_PERSON_HEADER_WORDS
+        or _STANDALONE_SECTION_HEADING_RE.match(stripped)
+        or _ADDRESS_LABEL_MASK_RE.match(stripped)
+        or _SOCIAL_LABEL_LINE_RE.match(stripped)
+    ):
+        return None
+
+    parts = _NAME_DELIMITER_RE.split(stripped, maxsplit=1)
+    if len(parts) == 1:
+        parts = _INLINE_CONTACT_BOUNDARY_RE.split(stripped, maxsplit=1)
+    first_seg = parts[0].strip()
+    has_delimiter = len(parts) > 1
+    if not has_delimiter and (
+        _EMAIL_MASK_RE.search(stripped)
+        or _PHONE_MASK_RE.search(stripped)
+        or _URL_MASK_RE.search(stripped)
+        or _SOCIAL_URL_MASK_RE.search(stripped)
+        or _PERSON_LABEL_RE.search(stripped)
+        or _DOB_LABEL_RE.search(stripped)
+        or _EXPLICIT_ID_LABEL_RE.search(stripped)
+        or _AADHAAR_RE.search(stripped)
+        or _PAN_RE.search(stripped)
+    ):
+        return None
+
+    if (
+        _EMAIL_MASK_RE.search(first_seg)
+        or _PHONE_MASK_RE.search(first_seg)
+        or _URL_MASK_RE.search(first_seg)
+        or _SOCIAL_URL_MASK_RE.search(first_seg)
+        or _PERSON_LABEL_RE.search(first_seg)
+        or _ADDRESS_LABEL_MASK_RE.match(first_seg)
+        or _SOCIAL_LABEL_LINE_RE.match(first_seg)
+        or _DOB_LABEL_RE.search(first_seg)
+        or _EXPLICIT_ID_LABEL_RE.search(first_seg)
+        or _AADHAAR_RE.search(first_seg)
+        or _PAN_RE.search(first_seg)
+    ):
+        return None
+
+    if (
+        _is_plausible_header_candidate_name(first_seg)
+        and first_seg.lower() not in _NON_PERSON_HEADER_WORDS
+        and not _STANDALONE_SECTION_HEADING_RE.match(first_seg)
+        and not _BROAD_ROLE_KEYWORD_RE.search(first_seg)
+        and not _TITLE_LEVEL_PREFIX_RE.search(first_seg)
+        and not _INSTITUTION_RE.search(first_seg)
+        and not _CORP_SUFFIX_RE.search(first_seg)
+        and not _RESPONSIBILITY_ACTION_START_RE.match(first_seg)
+        and not ((reject_non_person_terms or has_delimiter) and _POST_HEADING_NON_PERSON_RE.search(first_seg))
+    ):
+        return first_seg
+    return None
+
+
+def _extract_bare_header_candidate_name(
+    header_lines: list[str],
+    *,
+    require_header_context: bool = False,
+) -> str | None:
+    """Return the first plausible bare candidate name within the first 8 non-empty header lines."""
+    if require_header_context and not _has_supporting_header_context(header_lines):
+        return None
+    checked = 0
+    for raw_line in header_lines:
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        checked += 1
+        if checked > 8:
+            break
+        candidate = _extract_candidate_name_from_line(stripped)
+        if candidate:
+            return candidate
+    return None
+
+
+def _find_docx_footer_start(lines: list[str]) -> int | None:
+    for idx in range(len(lines) - 1, -1, -1):
+        if lines[idx].strip() == _DOCX_FOOTER_MARKER:
+            return idx
+    return None
+
+
+def _extract_anchored_candidate_names(
+    lines: list[str],
+    *,
+    include_non_footer: bool = True,
+) -> list[str]:
+    """Detect conservative bare candidate names from footer or contact-anchored lines."""
+    found: list[str] = []
+    seen_cf: set[str] = set()
+
+    def _add(name: str | None) -> None:
+        if not name:
+            return
+        key = name.casefold()
+        if key not in seen_cf:
+            seen_cf.add(key)
+            found.append(name)
+
+    footer_idx = _find_docx_footer_start(lines)
+    if footer_idx is not None:
+        for line in lines[footer_idx + 1 :]:
+            _add(_extract_candidate_name_from_line(line, reject_non_person_terms=True))
+
+    if not include_non_footer:
+        return found
+
+    scan_lines = lines[:footer_idx] if footer_idx is not None else lines
+    for idx, line in enumerate(scan_lines):
+        if not _line_has_contact_signal(line):
+            continue
+        # Name beside contact details on the same delimiter-separated line.
+        _add(_extract_candidate_name_from_line(line, reject_non_person_terms=True))
+        # Plausible name immediately before or after a contact line.
+        for neighbor_idx in (idx - 1, idx + 1):
+            if 0 <= neighbor_idx < len(scan_lines):
+                _add(
+                    _extract_candidate_name_from_line(
+                        scan_lines[neighbor_idx],
+                        reject_non_person_terms=True,
+                    )
+                )
+
+    non_empty_tail = [ln for ln in scan_lines if ln.strip()][-4:]
+    if non_empty_tail and _has_supporting_header_context(non_empty_tail):
+        for line in non_empty_tail:
+            _add(_extract_candidate_name_from_line(line, reject_non_person_terms=True))
+
+    return found
+
+
 def _mask_pii_before_groq(text: str) -> tuple[str, list[str]]:
     """Apply the standalone header removal and contact-detail masking."""
     removed_items: list[str] = []
     heading = _STANDALONE_SECTION_HEADING_RE.search(text)
 
     if heading:
+        header_slice = text[:heading.start()]
         body = text[heading.start():]
         removed_items.append("header/contact block")
+        bare_header_name = _extract_bare_header_candidate_name(header_slice.splitlines())
     else:
         lines = text.splitlines()
-        body = "\n".join(lines[6:]) if len(lines) > 6 else ""
-        removed_items.append("first six header lines (no section heading found)")
+        header_slice = "\n".join(lines[:6])
+        body = text
+        removed_items.append("hybrid header/contact filtering (no section heading found)")
+        bare_header_name = _extract_bare_header_candidate_name(
+            lines[:6], require_header_context=True
+        )
 
-    for label, pattern in (
-        ("email address", _STANDALONE_EMAIL_RE),
-        ("phone number", _STANDALONE_PHONE_RE),
-        ("profile/website URL", _STANDALONE_URL_RE),
+    all_lines = text.splitlines()
+    header_person_names: list[str] = []
+    if bare_header_name:
+        header_person_names.append(bare_header_name)
+    for anchored_name in _extract_anchored_candidate_names(
+        all_lines,
+        include_non_footer=(not bare_header_name),
     ):
-        body, count = pattern.subn("[REDACTED]", body)
+        header_person_names.append(anchored_name)
+    for m in _PERSON_LABEL_RE.finditer(header_slice):
+        header_person_names.append(m.group(1))
+    for m in _PERSON_LABEL_RE.finditer(body):
+        header_person_names.append(m.group(1))
+
+    body, person_lbl_count = _PERSON_LABEL_RE.subn(
+        lambda m: m.group(0)[: m.start(1) - m.start(0)] + "[REDACTED]",
+        body,
+    )
+    if person_lbl_count:
+        removed_items.append(f"explicitly labelled name ({person_lbl_count})")
+
+    for person_val in header_person_names:
+        body = re.sub(
+            r"(?<!\w)" + re.escape(person_val) + r"(?!\w)",
+            "[REDACTED]",
+            body,
+            flags=re.IGNORECASE,
+        )
+
+    body = _SOCIAL_LABEL_LINE_RE.sub(
+        lambda m: m.group(1) + _SOCIAL_AT_HANDLE_RE.sub("[REDACTED]", m.group(2)),
+        body,
+    )
+
+    for label, pattern, repl in (
+        ("email address", _EMAIL_MASK_RE, "[REDACTED]"),
+        ("email address", _STANDALONE_EMAIL_RE, "[REDACTED]"),
+        ("profile/website URL", _SOCIAL_URL_MASK_RE, "[REDACTED]"),
+        ("profile/website URL", _URL_MASK_RE, "[REDACTED]"),
+        ("profile/website URL", _STANDALONE_URL_RE, "[REDACTED]"),
+        ("social handle", _SOCIAL_HANDLE_MASK_RE, r"\1[REDACTED]"),
+        ("explicitly labelled contact", _ADDRESS_LABEL_MASK_RE, r"\1[REDACTED]"),
+        ("street address", _ADDRESS_MASK_RE, "[REDACTED]"),
+        ("date of birth", _DOB_LABEL_RE, r"\1[REDACTED]"),
+        ("explicitly labelled ID", _EXPLICIT_ID_LABEL_RE, r"\1[REDACTED]"),
+        ("Aadhaar number", _AADHAAR_RE, "[REDACTED]"),
+        ("PAN number", _PAN_RE, "[REDACTED]"),
+        ("phone number", _PHONE_MASK_RE, "[REDACTED]"),
+    ):
+        body, count = pattern.subn(repl, body)
         if count:
             removed_items.append(f"{label} ({count})")
 
-    filtered_lines = [
-        line for line in body.splitlines()
-        if not re.match(
+    filtered_lines = []
+    for idx, line in enumerate(body.splitlines()):
+        stripped = line.strip()
+        if stripped == _DOCX_FOOTER_MARKER:
+            continue
+        if re.match(
             r"(?i)^(linkedin|github|email|phone|mobile|address|location)\s*:?\s*$",
-            line.strip(),
-        )
-    ]
+            stripped,
+        ):
+            continue
+        if not heading and idx < 6 and (
+            _CV_TITLE_RE.match(stripped)
+            or (stripped and _HEADER_ONLY_REDACTED_RE.match(stripped))
+        ):
+            continue
+        filtered_lines.append(line)
     return _clean_standalone_text("\n".join(filtered_lines)), removed_items
 
 
@@ -713,15 +1585,79 @@ _FALLBACK_SKILL_GROUPS = {
         "tensorflow", "pytorch", "keras", "scikit-learn", "pandas", "numpy",
         "scipy", "matplotlib", "seaborn", "opencv", "hugging face", "langchain",
         "nltk", "spacy", "faiss", "chromadb", "pinecone", "power bi", "tableau",
-        "spark", "hadoop", "airflow", "jest", "pytest", "selenium", "playwright",
+        "power bi", "tableau", "spark", "hadoop", "airflow", "jest", "pytest",
+        "selenium", "playwright", "sonarqube", "sonarcloud", "uipath", "uipath rpa",
+        "automation anywhere", "blue prism", "gitlab ci", "circleci", "argocd",
     },
 }
+_FALLBACK_TOOL_PREFIXES = (
+    "aws ",
+    "amazon ",
+    "azure ",
+    "gcp ",
+    "google cloud ",
+    "uipath ",
+)
 _FALLBACK_ACHIEVEMENT_RE = re.compile(
     r"\b(?:award(?:ed)?|won|winner|first place|second place|third place|"
     r"ranked|placed|honou?rs?|scholarship|finalist|competition|hackathon|"
     r"recognition|accomplishment)\b",
     re.IGNORECASE,
 )
+_FALLBACK_LEADERSHIP_RE = re.compile(
+    r"\b(?:(?:pr|public\s+relations|core|organizing|technical|editorial|design|media)?\s*team\s+(?:member|lead)|"
+    r"(?:club|student|event|chapter|community|outreach|campus|volunteer|program|operations)\s+"
+    r"(?:coordinator|lead|head|representative|organizer|captain|member)|"
+    r"(?:vice\s+)?president|general\s+secretary|secretary|treasurer|chair(?:person)?|"
+    r"(?:led|spearheaded|organized|coordinated|managed)\s+"
+    r"(?:outreach|campus\s+initiatives?|campus\s+events?|events?|workshops?|club|sponsorship|partners?|volunteers?|community))\b",
+    re.IGNORECASE,
+)
+_ACHIEVEMENT_BULLET_RE = re.compile(r"^\s*(?:[-*•◦▪‣✓✔➢]|\d+[.)]\s+)")
+_ACHIEVEMENT_DATE_OR_META_RE = re.compile(
+    r"^(?:"
+    r"(?:issued|date|credential(?:\s+id)?|issuer|organization|organizer|link|url|score|rank)\s*:|"
+    r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{4}"
+    r"(?:\s*[-–—to]+\s*(?:present|current|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{4}|\d{4}))?|"
+    r"\d{4}\s*(?:[-–—]\s*(?:\d{4}|present|current))?"
+    r")$",
+    re.IGNORECASE,
+)
+
+
+def _is_achievement_continuation(prev_line: str, next_line: str) -> bool:
+    """Return True when next_line plausibly continues a wrapped achievement line."""
+    nxt = next_line.strip()
+    if not nxt:
+        return False
+    if _ACHIEVEMENT_BULLET_RE.match(next_line):
+        return False
+    if _STANDALONE_SECTION_HEADING_RE.match(nxt):
+        return False
+    if _ACHIEVEMENT_DATE_OR_META_RE.match(nxt) or _CALENDAR_DATE_RANGE_RE.fullmatch(nxt):
+        return False
+    prev_clean = prev_line.strip()
+    if not prev_clean or prev_clean.endswith((".", "!", "?")):
+        return False
+    return bool(re.match(r"^[a-z0-9(%]", nxt))
+
+
+def _merge_wrapped_achievement_lines(lines: list[str]) -> list[str]:
+    """Merge wrapped continuation lines onto preceding recognized achievement lines."""
+    merged: list[str] = []
+    merging_active = False
+    for line in lines:
+        if merging_active and merged and _is_achievement_continuation(merged[-1], line):
+            merged[-1] = f"{merged[-1].rstrip()} {line.strip()}"
+            if merged[-1].rstrip().endswith((".", "!", "?")):
+                merging_active = False
+            continue
+        merged.append(line)
+        merging_active = bool(
+            (_FALLBACK_ACHIEVEMENT_RE.search(line) or _FALLBACK_LEADERSHIP_RE.search(line))
+            and not line.strip().endswith((".", "!", "?"))
+        )
+    return merged
 
 
 def _fallback_skill_groups(skills: list[str]) -> dict[str, list[str]]:
@@ -735,79 +1671,222 @@ def _fallback_skill_groups(skills: list[str]) -> dict[str, list[str]]:
         key = skill.strip().casefold()
         group = next(
             (name for name, known in _FALLBACK_SKILL_GROUPS.items() if key in known),
-            "concepts",
+            None,
         )
-        grouped[group].append(skill)
+        if group is None and key.startswith(_FALLBACK_TOOL_PREFIXES):
+            group = "tools_and_libraries"
+        grouped[group or "concepts"].append(skill)
     return grouped
+
+
+def _dedupe_normalized_ci(items: list[str], limit: int) -> list[str]:
+    result: list[str] = []
+    seen: set[str] = set()
+    for raw in items:
+        if not isinstance(raw, str):
+            continue
+        cleaned = " ".join(raw.split())
+        if not cleaned:
+            continue
+        key = cleaned.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(cleaned)
+        if len(result) >= limit:
+            break
+    return result
+
+
+def _derive_fallback_interview_context(
+    projects: list[dict[str, Any]],
+    experience: list[dict[str, Any]],
+    strongest_skills: list[str],
+    *,
+    project_domains: list[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    domain_sources = (
+        project_domains
+        if project_domains is not None
+        else [p.get("domain", "") for p in projects if p.get("domain")]
+    )
+    primary_domains = _dedupe_normalized_ci(domain_sources, limit=5)
+    focus_candidates: list[str] = list(primary_domains)
+    focus_candidates.extend(strongest_skills)
+    for project in projects:
+        focus_candidates.extend(project.get("technologies", []))
+    for exp in experience:
+        focus_candidates.extend(exp.get("technologies", []))
+    interview_focus = _dedupe_normalized_ci(focus_candidates, limit=6)
+    return primary_domains, interview_focus
+
+
+def _contribution_norm_key(text: str) -> str:
+    """Normalize a project contribution for exact/prefix comparison without altering display text."""
+    return re.sub(r"\s+", " ", text.strip()).rstrip(".,;:!?").strip().casefold()
+
+
+def _dedupe_project_contributions(description: str | None, features: list[str]) -> list[str]:
+    """Combine project description and features while omitting redundant synthesized summaries."""
+    feature_keys = [_contribution_norm_key(f) for f in features if isinstance(f, str) and f.strip()]
+    items: list[str] = []
+    if isinstance(description, str) and description.strip():
+        desc_key = _contribution_norm_key(description)
+        is_prefix_of_feature = bool(
+            desc_key
+            and any(fk == desc_key or fk.startswith(desc_key + " ") for fk in feature_keys)
+        )
+        if not is_prefix_of_feature:
+            items.append(description)
+    items.extend(features)
+
+    seen: set[str] = set()
+    result: list[str] = []
+    for item in items:
+        if not isinstance(item, str) or not item.strip():
+            continue
+        key = _contribution_norm_key(item)
+        if key not in seen:
+            seen.add(key)
+            result.append(item)
+    return result
+
+
+def _sanitize_fallback_text(value: str, pii_values: list[str]) -> str:
+    """Redact PII from a fallback free-text field while preserving non-PII content."""
+    if not value:
+        return value
+    sanitized = _SOCIAL_LABEL_LINE_RE.sub(
+        lambda m: m.group(1) + _SOCIAL_AT_HANDLE_RE.sub("[REDACTED]", m.group(2)),
+        value,
+    )
+    for pattern, repl in (
+        (_EMAIL_MASK_RE, "[REDACTED]"),
+        (_STANDALONE_EMAIL_RE, "[REDACTED]"),
+        (_SOCIAL_URL_MASK_RE, "[REDACTED]"),
+        (_URL_MASK_RE, "[REDACTED]"),
+        (_STANDALONE_URL_RE, "[REDACTED]"),
+        (_SOCIAL_HANDLE_MASK_RE, r"\1[REDACTED]"),
+        (_ADDRESS_LABEL_MASK_RE, r"\1[REDACTED]"),
+        (_ADDRESS_MASK_RE, "[REDACTED]"),
+        (_DOB_LABEL_RE, r"\1[REDACTED]"),
+        (_EXPLICIT_ID_LABEL_RE, r"\1[REDACTED]"),
+        (_AADHAAR_RE, "[REDACTED]"),
+        (_PAN_RE, "[REDACTED]"),
+        (_PHONE_MASK_RE, "[REDACTED]"),
+    ):
+        sanitized = pattern.sub(repl, sanitized)
+    for pii_val in pii_values:
+        if not pii_val:
+            continue
+        sanitized = re.sub(
+            r"(?<!\w)" + re.escape(pii_val) + r"(?!\w)",
+            "[REDACTED]",
+            sanitized,
+            flags=re.IGNORECASE,
+        )
+    return sanitized
+
+
+def _sanitize_fallback_entity(value: str | None, pii_values: list[str]) -> str | None:
+    """Sanitize a nullable employer/role field, returning None if wholly redacted or empty."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    sanitized = _sanitize_fallback_text(value, pii_values).strip()
+    if not sanitized:
+        return None
+    if "[REDACTED]" in sanitized and _HEADER_ONLY_REDACTED_RE.match(sanitized):
+        return None
+    return sanitized
 
 
 def _build_local_fallback_output(text: str) -> dict[str, Any]:
     """Convert deterministic local extraction into the standalone output contract."""
     local = analyze_resume(text)
     sections = parse_resume_sections(text)
+    pii_values = mask_pii(text)[1]
     category = local.get("candidate_category")
     if category == "Experienced":
         candidate_category = "Experienced"
-    elif category == "Needs Review":
-        candidate_category = "Unknown"
+    elif category == "Internship Experienced":
+        candidate_category = "Internship Experienced"
     else:
         candidate_category = "Fresher"
 
     skills = _fallback_skill_groups(
-        local.get("direct_skills", []) + local.get("project_skills", [])
+        local.get("all_skills")
+        or (local.get("direct_skills", []) + local.get("project_skills", []))
     )
     experience = []
     for record in local.get("employment_records", []):
-        responsibilities = [
-            item.strip()
+        raw_responsibilities = [
+            _strip_bullet_prefix(item).strip()
             for item in record.get("responsibility_evidence", [])
-            if isinstance(item, str) and item.strip()
+            if isinstance(item, str) and _strip_bullet_prefix(item).strip()
         ]
-        metrics = _dedupe_preserve_order([
+        raw_metrics = _dedupe_preserve_order([
             metric
-            for responsibility in responsibilities
+            for responsibility in raw_responsibilities
             for metric in _QUANTITATIVE_DETAIL_RE.findall(responsibility)
         ])
         experience.append({
-            "company": record.get("employer") or None,
-            "role": record.get("job_title") or None,
+            "company": _sanitize_fallback_entity(record.get("employer") or None, pii_values),
+            "role": _sanitize_fallback_entity(record.get("job_title") or None, pii_values),
             "duration": record.get("dates") or None,
-            "responsibilities": responsibilities,
-            "technologies": _extract_skills_from_lines(responsibilities),
-            "metrics": metrics,
+            "responsibilities": [
+                _sanitize_fallback_text(item, pii_values) for item in raw_responsibilities
+            ],
+            "technologies": _extract_skills_from_lines(raw_responsibilities),
+            "metrics": [_sanitize_fallback_text(m, pii_values) for m in raw_metrics],
         })
 
     projects = []
+    project_domains: list[str] = []
     for project in local.get("projects", []):
+        if project.get("domain"):
+            project_domains.append(project["domain"])
+        raw_contributions = _dedupe_project_contributions(
+            project.get("description"),
+            project.get("features_or_contributions", []),
+        )
+        raw_proj_metrics = _dedupe_preserve_order(
+            project.get("reported_results", [])
+            + project.get("quantitative_details", [])
+        )
         projects.append({
-            "name": project.get("project_name", ""),
-            "domain": project.get("domain") or None,
+            "name": _sanitize_fallback_text(project.get("project_name", ""), pii_values),
             "technologies": _dedupe_preserve_order(
                 project.get("technologies", [])
                 + project.get("models_or_algorithms", [])
             ),
-            "contributions": _dedupe_preserve_order(
-                ([project["description"]] if project.get("description") else [])
-                + project.get("features_or_contributions", [])
-            ),
-            "metrics": _dedupe_preserve_order(
-                project.get("reported_results", [])
-                + project.get("quantitative_details", [])
-            ),
+            "contributions": [
+                _sanitize_fallback_text(c, pii_values) for c in raw_contributions
+            ],
+            "metrics": [_sanitize_fallback_text(m, pii_values) for m in raw_proj_metrics],
         })
 
-    achievement_lines = sections.get("achievements", []) + sections.get("certifications", [])
-    achievements = _dedupe_preserve_order([
+    achievement_lines = (
+        _merge_wrapped_achievement_lines(sections.get("achievements", []))
+        + _merge_wrapped_achievement_lines(sections.get("certifications", []))
+    )
+    raw_achievements = _dedupe_preserve_order([
         _strip_bullet_prefix(line).strip()
         for line in achievement_lines
-        if _FALLBACK_ACHIEVEMENT_RE.search(line) and _strip_bullet_prefix(line).strip()
+        if (_FALLBACK_ACHIEVEMENT_RE.search(line) or _FALLBACK_LEADERSHIP_RE.search(line))
+        and _strip_bullet_prefix(line).strip()
     ])
+    achievements = [_sanitize_fallback_text(item, pii_values) for item in raw_achievements]
     strongest_skills = local.get("top_skills", [])[:5]
+    primary_domains, interview_focus = _derive_fallback_interview_context(
+        projects=projects,
+        experience=experience,
+        strongest_skills=strongest_skills,
+        project_domains=project_domains,
+    )
     return ResumeExtractionOutput.model_validate({
         "status": "valid",
         "candidate_category": candidate_category,
         "graduation_year": local.get("graduation_year"),
-        "target_role": None,
         "skills": skills,
         "experience": experience,
         "projects": projects,
@@ -815,12 +1894,12 @@ def _build_local_fallback_output(text: str) -> dict[str, Any]:
         "interview_context": {
             "experience_level": (
                 "Entry Level"
-                if candidate_category in {"Fresher", "Student"}
+                if candidate_category in {"Fresher", "Internship Experienced"}
                 else "Unknown"
             ),
-            "primary_domains": [],
+            "primary_domains": primary_domains,
             "strongest_skills": strongest_skills,
-            "interview_focus": [],
+            "interview_focus": interview_focus,
         },
     }).model_dump()
 
@@ -1948,6 +3027,24 @@ def _build_analysis_from_groq(
     else:
         graduation_year = None
 
+    has_ft_experience = any(
+        isinstance(rec, dict)
+        and rec.get("needs_review") is not True
+        and isinstance(rec.get("employer"), str) and rec["employer"].strip()
+        and isinstance(rec.get("job_title"), str) and rec["job_title"].strip()
+        and not _INTERNSHIP_ROLE_RE.search(rec["job_title"])
+        and not _VOLUNTEER_ROLE_RE.search(rec["job_title"])
+        for rec in grounded_employment_records
+    )
+    has_intern_experience = any(
+        isinstance(rec, dict)
+        and rec.get("needs_review") is not True
+        and isinstance(rec.get("employer"), str) and rec["employer"].strip()
+        and isinstance(rec.get("job_title"), str) and rec["job_title"].strip()
+        and _INTERNSHIP_ROLE_RE.search(rec["job_title"])
+        and not _VOLUNTEER_ROLE_RE.search(rec["job_title"])
+        for rec in grounded_employment_records
+    )
     candidate_category = _determine_candidate_category(
         has_experience=has_experience,
         graduation_year=graduation_year,
@@ -1956,6 +3053,8 @@ def _build_analysis_from_groq(
         is_pursuing=is_pursuing,
         has_degree_hint=has_degree_hint,
         fallback_category=parsed.candidate_category,
+        has_full_time_experience=has_ft_experience,
+        has_internship_experience=has_intern_experience,
     )
 
     top_skills = _select_top_five_skills(
@@ -1984,7 +3083,12 @@ def _build_analysis_from_groq(
 
 def _merge_groq_extractions(e1: GroqResumeExtraction, e2: GroqResumeExtraction) -> GroqResumeExtraction:
     """Merge two Groq extractions from section-aware chunks into a single unified extraction."""
-    merged_category = e1.candidate_category if e1.candidate_category != "Needs Review" else e2.candidate_category
+    category_rank = {"Experienced": 2, "Internship Experienced": 1, "Fresher": 0}
+    merged_category = (
+        e1.candidate_category
+        if category_rank.get(e1.candidate_category, 0) >= category_rank.get(e2.candidate_category, 0)
+        else e2.candidate_category
+    )
     merged_grad_year = e1.graduation_year or e2.graduation_year
     merged_exp_ev = _dedupe_preserve_order(e1.experience_evidence + e2.experience_evidence)
     merged_emp = list(e1.employment_records) + [
@@ -2030,22 +3134,26 @@ class _GroqResponseParseError(Exception):
 def _groq_failure_category(exc: Exception) -> str:
     if isinstance(exc, (httpx.TimeoutException, APITimeoutError)):
         return "timeout"
-    if isinstance(exc, (httpx.HTTPStatusError, APIStatusError)):
-        return "http_status"
-    if isinstance(exc, (httpx.RequestError, APIConnectionError)):
-        return "request_error"
+    if isinstance(exc, (httpx.HTTPStatusError, APIStatusError, httpx.RequestError, APIConnectionError)):
+        return "api_error"
     if isinstance(exc, _GroqResponseParseError):
+        if exc.finish_reason == "length":
+            return "response_truncated"
         if isinstance(exc.original_exc, ValidationError):
-            return "schema_validation"
+            return "schema_validation_error"
         if isinstance(exc.original_exc, json.JSONDecodeError):
-            return "invalid_json"
-        return "invalid_response"
+            return "json_parse_error"
+        return "unexpected_error"
     if isinstance(exc, ValidationError):
-        return "schema_validation"
+        return "schema_validation_error"
     if isinstance(exc, json.JSONDecodeError):
-        return "invalid_json"
-    if isinstance(exc, (KeyError, IndexError, TypeError, ValueError)):
-        return "invalid_response"
+        return "json_parse_error"
+    if isinstance(exc, ValueError):
+        msg = str(exc)
+        if msg.startswith("groq request blocked: unmasked PII detected"):
+            return "pii_block"
+        if msg.startswith("There is no usable resume text left"):
+            return "empty_after_pii_mask"
     return "unexpected_error"
 
 
@@ -2145,6 +3253,7 @@ async def _call_groq_single(
     model: str,
     content_text: str,
     pii_values: list[str] | None = None,
+    diag_state: dict[str, bool] | None = None,
 ) -> tuple[ResumeExtractionOutput, str | None]:
     user_content = (
         "Extract this resume into the required JSON structure. "
@@ -2173,12 +3282,14 @@ async def _call_groq_single(
         raise ValueError("groq request blocked: unmasked PII detected in outgoing payload")
 
     try:
+        if diag_state is not None:
+            diag_state["groq_called"] = True
         response = await client.chat.completions.create(
             model=model,
             messages=messages,
             response_format=response_format,
             temperature=0.1,
-            max_tokens=3500,
+            max_completion_tokens=8192,
         )
     except (APIConnectionError, APIStatusError) as exc:
         http_status = exc.status_code if isinstance(exc, APIStatusError) else "unavailable"
@@ -2259,8 +3370,8 @@ _SOCIAL_AT_HANDLE_RE = re.compile(r'(?<![\w])@[A-Za-z0-9_.-]+')
 _URL_MASK_RE = re.compile(r'\b(?:https?://|www\.)[^\s<>()]+', re.IGNORECASE)
 _IPV4_MASK_RE = re.compile(r'\b(?:\d{1,3}\.){3}\d{1,3}\b')
 _ADDRESS_MASK_RE = re.compile(
-    r'\b\d{1,5}\s+[A-Za-z0-9.\- ]+'
-    r'(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Dr|Boulevard|Blvd|Way|Court|Ct|Place|Pl)\b\.?',
+    r'\b\d{1,5}[A-Za-z]?(?:[ \t]+[A-Za-z0-9.\-]+)*[ \t]+'
+    r'\b(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Dr|Boulevard|Blvd|Way|Court|Ct|Place|Pl)\b\.?',
     re.IGNORECASE,
 )
 _ADDRESS_LABEL_MASK_RE = re.compile(
@@ -2269,18 +3380,42 @@ _ADDRESS_LABEL_MASK_RE = re.compile(
 )
 _PHONE_MASK_RE = re.compile(
     r'(?<![\w])(?:'
-    r'(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}'
-    r'|(?:\+?91[\s.-]?|0)?[6-9]\d{4}[\s.-]?\d{5}'
-    r'|\+\d{1,3}[\s.-]\(?\d{1,4}\)?(?:[\s.-]\d{2,5}){2,4}'
+    r'(?:\+?\d{1,3}[ \t.-]?)?\(?\d{3}\)?[ \t.-]?\d{3}[ \t.-]?\d{4}'
+    r'|(?:\+?91[ \t.-]?|0)?[6-9]\d{4}[ \t.-]?\d{5}'
+    r'|\+\d{1,3}[ \t.-]\(?\d{1,4}\)?(?:[ \t.-]\d{2,5}){2,4}'
     r')(?![\w])'
 )
-_LONG_ID_MASK_RE = re.compile(r'\b\d{9,}\b')
 _PERSON_LABEL_RE = re.compile(
-    r"\b(?:Name|Candidate)\s*:\s*([^\W\d_][^\W\d_’'-]*(?:\s+[^\W\d_][^\W\d_’'-]*){1,3})"
+    r"\b(?:Name|Candidate)[^\S\r\n]*:[^\S\r\n]*"
+    r"((?:[^\W\d_]\.|[^\W\d_][^\W\d_’'-]*)"
+    r"(?:[^\S\r\n]+(?:[^\W\d_]\.|[^\W\d_][^\W\d_’'-]*)){1,5})"
+)
+_DOB_LABEL_RE = re.compile(
+    r'(?im)(\b(?:Date[ \t]+of[ \t]+Birth|D\.?O\.?B\.?)(?:[^\S\r\n]*[:\-][^\S\r\n]*|[ \t]+(?=\d|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)))'
+    r'([^\r\n|;)]+?)(?=[ \t]*(?:[|;)\r\n]|,(?!\s*\d{4}\b)|$))'
+)
+_AADHAAR_RE = re.compile(
+    r'(?<![\w.-])(\d{4}[ \t-]\d{4}[ \t-]\d{4})(?![\w.-])'
+)
+_PAN_RE = re.compile(
+    r'(?<![A-Za-z0-9])([A-Za-z]{5}\d{4}[A-Za-z])(?![A-Za-z0-9])'
+)
+_EXPLICIT_ID_LABEL_RE = re.compile(
+    r'(?im)(\b(?:Aadhaar|PAN|Passport|Roll[ \t]+No\.?|Registration[ \t]+No\.?|'
+    r'(?:Student|Employee|National|Govt\.?|Government|Candidate)?[ \t]*ID)'
+    r'(?:[ \t]+(?:No\.?|Number))?[^\S\r\n]*[:\-][^\S\r\n]*)'
+    r'([A-Za-z0-9][A-Za-z0-9 \t/-]{3,30}?)(?=[ \t]*(?:[|;),\r\n]|$))'
 )
 _NON_PERSON_HEADER_WORDS = {
     'resume', 'curriculum vitae', 'cv', 'summary', 'profile', 'objective',
     'education', 'skills', 'experience', 'projects', 'certifications', 'contact',
+    'publications', 'positions of responsibility', 'leadership & achievements',
+    'leadership and achievements', 'work & internship experience',
+    'work and internship experience',
+} | {
+    alias.lower()
+    for aliases in _SECTION_ALIASES.values()
+    for alias in aliases
 }
 
 
@@ -2309,29 +3444,36 @@ def mask_pii(text: str) -> tuple[str, list[str]]:
         return pattern.sub(lambda m: placeholder(kind, m.group(0)), value)
 
     detected_person_names: list[str] = []
-    lines = text.split("\n")
-    non_empty_checked = 0
+    heading_match = _STANDALONE_SECTION_HEADING_RE.search(text)
+    header_end_line = (
+        text[: heading_match.start()].count("\n")
+        if heading_match
+        else 6
+    )
+    lines = text.splitlines()
+    bare_header_name = _extract_bare_header_candidate_name(
+        lines[:header_end_line],
+        require_header_context=(heading_match is None),
+    )
+    if bare_header_name:
+        detected_person_names.append(bare_header_name)
+        for idx in range(min(header_end_line, len(lines))):
+            segments = _NAME_DELIMITER_RE.split(lines[idx], maxsplit=1)
+            if segments[0].strip() == bare_header_name:
+                lines[idx] = lines[idx].replace(
+                    bare_header_name,
+                    placeholder("PERSON", bare_header_name),
+                    1,
+                )
+                break
+    for anchored_name in _extract_anchored_candidate_names(
+        lines,
+        include_non_footer=(not bare_header_name),
+    ):
+        if anchored_name not in detected_person_names:
+            detected_person_names.append(anchored_name)
+
     for idx, line in enumerate(lines):
-        stripped = line.strip()
-        if not stripped:
-            continue
-        non_empty_checked += 1
-        if non_empty_checked > 5:
-            break
-        segments = line.split("|")
-        first_seg = segments[0].strip()
-        name_match = _is_likely_candidate_name(first_seg)
-        if (
-            name_match
-            and non_empty_checked == 1
-            and first_seg.lower() not in _NON_PERSON_HEADER_WORDS
-            and not _BROAD_ROLE_KEYWORD_RE.search(first_seg)
-        ):
-            person_val = first_seg
-            detected_person_names.append(person_val)
-            segments[0] = placeholder("PERSON", person_val)
-            lines[idx] = "|".join(segments)
-            break
         label_match = _PERSON_LABEL_RE.search(line)
         if label_match:
             person_val = label_match.group(1)
@@ -2341,7 +3483,6 @@ def mask_pii(text: str) -> tuple[str, list[str]]:
                 + placeholder("PERSON", person_val)
                 + line[label_match.end(1):]
             )
-            break
 
     masked = "\n".join(lines)
     section_aliases = {
@@ -2362,23 +3503,12 @@ def mask_pii(text: str) -> tuple[str, list[str]]:
         if active_section == "projects":
             lines[idx] = _PROJECT_GITHUB_REPO_URL_RE.sub(remove_project_repository, line)
     masked = "\n".join(lines)
-    local_location = _extract_candidate_contact_details(text)["location"]
-    if local_location:
-        masked_lines = masked.split("\n")
-        for idx, line in enumerate(masked_lines[:8]):
-            if local_location in line and not _ADDRESS_LABEL_MASK_RE.match(line):
-                masked_lines[idx] = line.replace(
-                    local_location,
-                    placeholder("ADDRESS", local_location),
-                    1,
-                )
-                break
-        masked = "\n".join(masked_lines)
     for person_val in detected_person_names:
         masked = re.sub(
-            r'\b' + re.escape(person_val) + r'\b',
+            r'(?<!\w)' + re.escape(person_val) + r'(?!\w)',
             placeholder("PERSON", person_val),
             masked,
+            flags=re.IGNORECASE,
         )
     masked = sub(_EMAIL_MASK_RE, "EMAIL", masked)
     masked = _SOCIAL_LABEL_LINE_RE.sub(
@@ -2392,9 +3522,8 @@ def mask_pii(text: str) -> tuple[str, list[str]]:
     masked = sub(_SOCIAL_URL_MASK_RE, "URL", masked)
     masked = sub(_URL_MASK_RE, "URL", masked)
     masked = _SOCIAL_HANDLE_MASK_RE.sub(lambda m: m.group(1) + placeholder("URL", m.group(2)), masked)
-    masked = sub(_IPV4_MASK_RE, "ID", masked)
     masked = _ADDRESS_LABEL_MASK_RE.sub(
-        lambda m: m.group(1) + placeholder("ADDRESS", m.group(2).strip()),
+        lambda m: m.group(1) + placeholder("ADDRESS", m.group(0).strip()),
         masked,
     )
     address_lines = masked.split("\n")
@@ -2404,8 +3533,17 @@ def mask_pii(text: str) -> tuple[str, list[str]]:
             address_lines[idx] = placeholder("ADDRESS", address_match.group(0))
     masked = "\n".join(address_lines)
     masked = sub(_ADDRESS_MASK_RE, "ADDRESS", masked)
+    masked = _DOB_LABEL_RE.sub(
+        lambda m: m.group(1) + placeholder("ID", m.group(0).strip()),
+        masked,
+    )
+    masked = _EXPLICIT_ID_LABEL_RE.sub(
+        lambda m: m.group(1) + placeholder("ID", m.group(0).strip()),
+        masked,
+    )
+    masked = sub(_AADHAAR_RE, "ID", masked)
+    masked = sub(_PAN_RE, "ID", masked)
     masked = sub(_PHONE_MASK_RE, "PHONE", masked)
-    masked = sub(_LONG_ID_MASK_RE, "ID", masked)
     return masked, sorted({value for (_kind, value) in mapping})
 
 
@@ -2413,8 +3551,8 @@ def _payload_contains_pii(payload: dict[str, Any], pii_values: list[str] | None)
     """Return True if the serialized outgoing payload still contains detected PII."""
     if not pii_values:
         return False
-    blob = json.dumps(payload, ensure_ascii=False)
-    return any(value in blob for value in pii_values)
+    blob_cf = json.dumps(payload, ensure_ascii=False).casefold()
+    return any(value.casefold() in blob_cf for value in pii_values if value)
 
 
 async def analyze_resume_with_groq(text: str) -> dict:
@@ -2423,14 +3561,20 @@ async def analyze_resume_with_groq(text: str) -> dict:
 
     validate_no_emojis(text)
     validate_resume_content(text)
-    fallback = _apply_post_processing(_build_local_fallback_output(text), text)
+    fallback = _apply_post_processing(
+        _build_local_fallback_output(text),
+        text,
+        ground_skills=False,
+    )
 
+    model = os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
         logger.warning(
-            "groq_diagnostic stage=configuration outcome=fallback request_success=not_attempted "
-            "http_status=unavailable exception_class=none "
-            "failure_category=api_key_not_configured response_parsed=false"
+            "groq_diagnostic stage=configuration outcome=fallback groq_called=false model=%s "
+            "request_success=not_attempted http_status=unavailable exception_class=none "
+            "failure_category=missing_api_key response_parsed=false",
+            model,
         )
         return fallback
 
@@ -2439,7 +3583,7 @@ async def analyze_resume_with_groq(text: str) -> dict:
     except ValueError:
         timeout = DEFAULT_TIMEOUT_SECONDS
 
-    model = os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL
+    diag_state = {"groq_called": False}
 
     try:
         # Keep the existing detector as a request-boundary check while the
@@ -2456,7 +3600,7 @@ async def analyze_resume_with_groq(text: str) -> dict:
             max_retries=1,
         ) as client:
             parsed, _ = await _call_groq_single(
-                client, model, masked_text, pii_values=pii_values
+                client, model, masked_text, pii_values=pii_values, diag_state=diag_state
             )
         logger.info("Resume extraction succeeded via Groq (model=%s).", model)
         return _apply_post_processing(parsed.model_dump(), text)
@@ -2473,10 +3617,11 @@ async def analyze_resume_with_groq(text: str) -> dict:
             exc.finish_reason if isinstance(exc, _GroqResponseParseError) else None
         )
         logger.warning(
-            "groq_diagnostic stage=primary_extraction outcome=fallback request_success=%s "
-            "http_status=%s exception_class=%s failure_category=%s finish_reason=%s "
-            "response_parsed=false",
-            str(isinstance(exc, _GroqResponseParseError)).lower(),
+            "groq_diagnostic stage=primary_extraction outcome=fallback groq_called=%s model=%s "
+            "http_status=%s exception_class=%s failure_category=%s "
+            "finish_reason=%s response_parsed=false",
+            str(diag_state["groq_called"]).lower(),
+            model,
             failure_http_status,
             _groq_exception_class(exc),
             _groq_failure_category(exc),

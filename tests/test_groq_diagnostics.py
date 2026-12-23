@@ -1,0 +1,269 @@
+import asyncio
+import json
+import logging
+from types import SimpleNamespace
+
+import groq
+import httpx
+import pytest
+from pydantic import ValidationError
+
+from services import groq_resume_extractor as gre
+
+
+SYNTHETIC_RESUME = (
+    "EDUCATION\n"
+    "B.Tech in Computer Science, Example Institute, 2027\n\n"
+    "SKILLS\n"
+    "Python, FastAPI, SQL\n\n"
+    "PROJECTS\n"
+    "Task Tracker\n"
+    "Built a REST API service with Python and FastAPI.\n"
+)
+
+_DUMMY_REQUEST = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+
+
+def _make_fake_async_groq(outcome, calls: list[dict]):
+    class _FakeCompletions:
+        async def create(self, **kwargs):
+            calls.append(kwargs)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+    class _FakeAsyncGroq:
+        def __init__(self, **kwargs):
+            self.chat = SimpleNamespace(completions=_FakeCompletions())
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    return _FakeAsyncGroq
+
+
+def _fake_completion_response(content: str, finish_reason: str = "stop"):
+    return SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                finish_reason=finish_reason,
+                message=SimpleNamespace(content=content),
+            )
+        ]
+    )
+
+
+def _validation_error() -> ValidationError:
+    try:
+        gre.ResumeExtractionOutput.model_validate({})
+    except ValidationError as exc:
+        return exc
+    raise AssertionError("Expected ValidationError")
+
+
+def test_groq_failure_category_mapping():
+    status_429 = groq.APIStatusError(
+        "Rate limit exceeded",
+        response=httpx.Response(429, request=_DUMMY_REQUEST),
+        body=None,
+    )
+    timeout_err = groq.APITimeoutError(request=_DUMMY_REQUEST)
+    json_err = json.JSONDecodeError("Expecting value", "{bad", 1)
+    val_err = _validation_error()
+
+    assert gre._groq_failure_category(timeout_err) == "timeout"
+    assert gre._groq_failure_category(status_429) == "api_error"
+    assert (
+        gre._groq_failure_category(
+            gre._GroqResponseParseError(ValueError("truncated"), finish_reason="length")
+        )
+        == "response_truncated"
+    )
+    assert (
+        gre._groq_failure_category(gre._GroqResponseParseError(json_err, finish_reason="stop"))
+        == "json_parse_error"
+    )
+    assert (
+        gre._groq_failure_category(gre._GroqResponseParseError(val_err, finish_reason="stop"))
+        == "schema_validation_error"
+    )
+    assert (
+        gre._groq_failure_category(
+            ValueError("groq request blocked: unmasked PII detected in outgoing payload")
+        )
+        == "pii_block"
+    )
+    assert (
+        gre._groq_failure_category(
+            ValueError("There is no usable resume text left after privacy filtering.")
+        )
+        == "empty_after_pii_mask"
+    )
+    assert gre._groq_failure_category(RuntimeError("boom")) == "unexpected_error"
+
+
+def test_missing_api_key_logs_diagnostic_without_calling_groq(monkeypatch, caplog):
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq(RuntimeError("unused"), calls))
+
+    with caplog.at_level(logging.WARNING, logger=gre.logger.name):
+        result = asyncio.run(gre.analyze_resume_with_groq(SYNTHETIC_RESUME))
+
+    assert result["status"] == "valid"
+    assert calls == []
+    assert "groq_called=false" in caplog.text
+    assert "model=openai/gpt-oss-120b" in caplog.text
+    assert "failure_category=missing_api_key" in caplog.text
+
+
+def test_location_label_does_not_trigger_pii_block(monkeypatch, caplog):
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq(RuntimeError("unused"), calls))
+
+    resume_with_body_location = SYNTHETIC_RESUME + "\nLocation: ExampleCity\n"
+    with caplog.at_level(logging.WARNING, logger=gre.logger.name):
+        result = asyncio.run(gre.analyze_resume_with_groq(resume_with_body_location))
+
+    assert result["status"] == "valid"
+    assert "target_role" not in result
+    assert len(calls) == 1
+    assert "groq_called=true" in caplog.text
+    assert "model=openai/gpt-oss-120b" in caplog.text
+    assert "failure_category=unexpected_error" in caplog.text
+    assert "failure_category=pii_block" not in caplog.text
+
+
+def test_empty_after_pii_mask_logs_diagnostic_before_api_call(monkeypatch, caplog):
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(gre, "_mask_pii_before_groq", lambda text: ("", ["header/contact block"]))
+    monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq(RuntimeError("unused"), calls))
+
+    with caplog.at_level(logging.WARNING, logger=gre.logger.name):
+        result = asyncio.run(gre.analyze_resume_with_groq(SYNTHETIC_RESUME))
+
+    assert result["status"] == "valid"
+    assert calls == []
+    assert "groq_called=false" in caplog.text
+    assert "model=openai/gpt-oss-120b" in caplog.text
+    assert "failure_category=empty_after_pii_mask" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected_category", "expected_status", "expected_finish"),
+    [
+        (
+            groq.APITimeoutError(request=_DUMMY_REQUEST),
+            "timeout",
+            "unavailable",
+            "unavailable",
+        ),
+        (
+            groq.APIStatusError(
+                "Rate limit exceeded",
+                response=httpx.Response(429, request=_DUMMY_REQUEST),
+                body=None,
+            ),
+            "api_error",
+            "429",
+            "unavailable",
+        ),
+        (
+            _fake_completion_response('{"status": "valid"}', finish_reason="length"),
+            "response_truncated",
+            "unavailable",
+            "length",
+        ),
+        (
+            _fake_completion_response("{not-valid-json", finish_reason="stop"),
+            "json_parse_error",
+            "unavailable",
+            "stop",
+        ),
+        (
+            _fake_completion_response("{}", finish_reason="stop"),
+            "schema_validation_error",
+            "unavailable",
+            "stop",
+        ),
+        (
+            RuntimeError("unexpected failure"),
+            "unexpected_error",
+            "unavailable",
+            "unavailable",
+        ),
+    ],
+)
+def test_api_stage_failures_set_groq_called_true_and_log_category(
+    monkeypatch,
+    caplog,
+    outcome,
+    expected_category,
+    expected_status,
+    expected_finish,
+):
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq(outcome, calls))
+
+    with caplog.at_level(logging.WARNING, logger=gre.logger.name):
+        result = asyncio.run(gre.analyze_resume_with_groq(SYNTHETIC_RESUME))
+
+    assert result["status"] == "valid"
+    assert "target_role" not in result
+    assert len(calls) == 1
+    assert "groq_called=true" in caplog.text
+    assert "model=openai/gpt-oss-120b" in caplog.text
+    assert f"http_status={expected_status}" in caplog.text
+    assert f"failure_category={expected_category}" in caplog.text
+    assert f"finish_reason={expected_finish}" in caplog.text
+
+
+def test_call_groq_single_uses_max_completion_tokens_8192_without_max_tokens(monkeypatch):
+    valid_json = json.dumps(
+        {
+            "status": "valid",
+            "candidate_category": "Fresher",
+            "graduation_year": 2027,
+            "skills": {
+                "programming_languages": ["Python"],
+                "frameworks": ["FastAPI"],
+                "tools_and_libraries": [],
+                "concepts": ["REST APIs"],
+            },
+            "experience": [],
+            "projects": [],
+            "achievements": [],
+            "interview_context": {
+                "experience_level": "Entry Level",
+                "primary_domains": ["Backend"],
+                "strongest_skills": ["Python"],
+                "interview_focus": ["REST APIs"],
+            },
+        }
+    )
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(
+        gre,
+        "AsyncGroq",
+        _make_fake_async_groq(_fake_completion_response(valid_json, finish_reason="stop"), calls),
+    )
+
+    result = asyncio.run(gre.analyze_resume_with_groq(SYNTHETIC_RESUME))
+
+    assert result["status"] == "valid"
+    assert "target_role" not in result
+    assert len(calls) == 1
+    assert calls[0]["max_completion_tokens"] == 8192
+    assert "max_tokens" not in calls[0]
