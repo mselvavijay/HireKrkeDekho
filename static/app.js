@@ -150,11 +150,13 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         const resumeFilenameEl = document.getElementById('resume_filename');
         const resumeStatusEl = document.getElementById('resume_status');
         const resumeAnalysisPanel = document.getElementById('resume_analysis_panel');
+        const startControlsEl = document.getElementById('mock_interview_start_controls');
+        const targetRoleInput = document.getElementById('target_role_input');
+        const startMockInterviewBtn = document.getElementById('start_mock_interview_btn');
         const ALLOWED_RESUME_EXTENSIONS = new Set(['pdf', 'docx', 'txt']);
         const MAX_RESUME_SIZE = 5 * 1024 * 1024;
         let selectedResumeFile = null;
-        let stagedResumeFile = null;
-        let lastExtractedFile = null;
+        let selectedTargetRole = '';
         let isResumeUploading = false;
 
         function setTextField(elId, value, fallback = 'Not specified') {
@@ -247,13 +249,14 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         if (resumeAnalysisPanel) {
             resumeAnalysisPanel.hidden = true;
         }
-
-        const jsonPanel = document.getElementById('resume_json_panel');
-        const jsonResult = document.getElementById('resume_json_result');
-
-        if (jsonPanel) jsonPanel.hidden = true;
-        if (jsonResult) jsonResult.textContent = '';
+        const targetRoleRow = document.getElementById('resume_target_role_row');
+        const targetRoleEl = document.getElementById('resume_target_role');
+        if (targetRoleRow) targetRoleRow.hidden = true;
+        if (targetRoleEl) targetRoleEl.textContent = '';
     }
+
+        resetResumeResults();
+        if (startControlsEl) startControlsEl.hidden = true;
 
         function renderResumeAnalysis(data) {
             if (!resumeAnalysisPanel || !data || typeof data !== 'object') return;
@@ -270,6 +273,17 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     ? data.graduation_year
                     : null
             );
+            const targetRoleRow = document.getElementById('resume_target_role_row');
+            const targetRoleEl = document.getElementById('resume_target_role');
+            const targetRoleValue = typeof data.target_role === 'string' ? data.target_role.trim() : '';
+            if (targetRoleRow) {
+                targetRoleRow.hidden = !targetRoleValue;
+            }
+            if (targetRoleValue) {
+                setTextField('resume_target_role', targetRoleValue);
+            } else if (targetRoleEl) {
+                targetRoleEl.textContent = '';
+            }
 
             // B. Skills
             const skills = data.skills && typeof data.skills === 'object' ? data.skills : {};
@@ -428,6 +442,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         function handleResumeFileSelection(file) {
             setResumeStatus('', null);
             resetResumeResults();
+            if (startControlsEl) startControlsEl.hidden = true;
             if (!file) {
                 selectedResumeFile = null;
                 stagedResumeFile = null;
@@ -519,6 +534,25 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 const file = selectedResumeFile || (resumeInput.files && resumeInput.files[0]) || null;
                 const validationError = validateResumeFile(file);
                 if (validationError) {
+                    if (startControlsEl) startControlsEl.hidden = true;
+                    setResumeStatus(validationError, 'error');
+                    return;
+                }
+                selectedResumeFile = file;
+                if (resumeFilenameEl) resumeFilenameEl.textContent = file.name;
+                if (startControlsEl) startControlsEl.hidden = false;
+                setResumeStatus(`Selected "${file.name}". Optionally enter a target role and click Start Mock Interview.`, 'success');
+            });
+        }
+
+        if (startMockInterviewBtn && resumeInput) {
+            startMockInterviewBtn.addEventListener('click', async () => {
+                if (isResumeUploading) return;
+                setResumeStatus('', null);
+                resetResumeResults();
+                const file = selectedResumeFile || (resumeInput.files && resumeInput.files[0]) || null;
+                const validationError = validateResumeFile(file);
+                if (validationError) {
                     stagedResumeFile = null;
                     setResumeStatus(validationError, 'error');
                     return;
@@ -553,18 +587,15 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 isResumeUploading = true;
                 startMockInterviewBtn.disabled = true;
                 startMockInterviewBtn.classList.add('is-loading');
-                const startBtnLabel = startMockInterviewBtn.querySelector('span');
-                if (startBtnLabel) startBtnLabel.textContent = 'Analyzing...';
-                else startMockInterviewBtn.textContent = 'Analyzing...';
-                setResumeStatus('Uploading and analyzing resume...', null);
-                const targetRoleInput = document.getElementById('mock_target_role_input');
-                const targetRole = targetRoleInput && typeof targetRoleInput.value === 'string'
-                    ? targetRoleInput.value.trim()
-                    : '';
+                startMockInterviewBtn.textContent = 'Analyzing...';
+                setResumeStatus('Analyzing resume...', null);
                 const form = new FormData();
                 form.append('file', file);
-                if (targetRole) {
-                    form.append('target_role', targetRole);
+                selectedTargetRole = targetRoleInput && typeof targetRoleInput.value === 'string'
+                    ? targetRoleInput.value.trim().slice(0, 120)
+                    : '';
+                if (selectedTargetRole) {
+                    form.append('target_role', selectedTargetRole);
                 }
                 try {
                     const res = await fetch('/interview/upload-resume', {
@@ -590,32 +621,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                             setResumeStatus('Resume analyzed successfully.', 'success');
                         }
 
-                        // Debug API response and HTML elements
-                        console.log("Full API response:", data);
-                        console.log("Response keys:", Object.keys(data));
-
-                        console.log(
-                            "Resume panel found:",
-                            document.getElementById('resume_analysis_panel')
-                        );
-
-                        console.log(
-                            "JSON panel found:",
-                            document.getElementById('resume_json_panel')
-                        );
                         renderResumeAnalysis(data);
-
-                       // Display complete extracted JSON
-                        const jsonPanel = document.getElementById('resume_json_panel');
-                        const jsonResult = document.getElementById('resume_json_result');
-
-                        if (jsonPanel && jsonResult) {
-                            jsonResult.textContent = JSON.stringify(data, null, 2);
-                            jsonPanel.hidden = false;
-                        }
-
-                        console.log("Structured panel hidden:", resumeAnalysisPanel ? resumeAnalysisPanel.hidden : "Not found");
-                        console.log("JSON panel hidden:", jsonPanel ? jsonPanel.hidden : "Not found");
                     }
                 } catch (e) {
                     setResumeStatus(`Network error: ${e && e.message ? e.message : e}`, 'error');
@@ -623,8 +629,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     isResumeUploading = false;
                     startMockInterviewBtn.disabled = false;
                     startMockInterviewBtn.classList.remove('is-loading');
-                    if (startBtnLabel) startBtnLabel.textContent = 'Start Mock Interview';
-                    else startMockInterviewBtn.textContent = 'Start Mock Interview';
+                    startMockInterviewBtn.textContent = 'Start Mock Interview';
                 }
             });
         }

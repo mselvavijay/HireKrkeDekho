@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from services.groq_resume_extractor import (
     MAX_FILE_BYTES,
     MAX_TEXT_CHARS,
+    _normalize_target_role,
     analyze_resume_with_groq,
     clean_extracted_text,
     extract_docx_text,
@@ -24,6 +25,8 @@ async def upload_resume(
     file: UploadFile = File(...),
     target_role: str | None = Form(default=None),
 ):
+    # Accepted for interview setup; intentionally kept separate from resume text and extraction evidence.
+    cleaned_target_role = _normalize_target_role(target_role)
 
     filename = file.filename or ""
     ext = Path(filename).suffix.lower().lstrip(".")
@@ -85,7 +88,10 @@ async def upload_resume(
         )
 
     try:
-        extraction = await analyze_resume_with_groq(cleaned_text, target_role=target_role)
+        extraction = await analyze_resume_with_groq(
+            cleaned_text,
+            target_role=cleaned_target_role,
+        )
 
     except ValueError as exc:
         raise HTTPException(

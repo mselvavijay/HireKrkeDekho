@@ -874,6 +874,16 @@
                     </label>
                     <button type="button" id="resume_upload_btn" class="btn-resume btn-resume-full">Upload Resume</button>
                 </div>
+                <div id="mock_interview_start_controls" class="resume-start-controls" hidden>
+                    <input
+                        type="text"
+                        id="target_role_input"
+                        maxlength="120"
+                        placeholder="Enter target role for better interview experience"
+                        aria-label="Target role"
+                    />
+                    <button type="button" id="start_mock_interview_btn" class="btn-resume btn-resume-full">Start Mock Interview</button>
+                </div>
                 <div id="resume_status" class="resume-status" aria-live="polite"></div>
                 <div id="resume_analysis_panel" class="resume-analysis-panel" hidden>
                     <div class="resume-analysis-section" id="resume_candidate_section">
@@ -890,6 +900,10 @@
                             <div class="resume-meta-item" id="resume_graduation_year_row">
                                 <dt>Graduation Year</dt>
                                 <dd id="resume_graduation_year"></dd>
+                            </div>
+                            <div class="resume-meta-item" id="resume_target_role_row" hidden>
+                                <dt>Target Role</dt>
+                                <dd id="resume_target_role"></dd>
                             </div>
                         </dl>
                     </div>

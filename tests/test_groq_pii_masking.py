@@ -11,31 +11,65 @@ from services import groq_resume_extractor as gre
 def _valid_groq_json() -> str:
     return json.dumps(
         {
-            "status": "valid",
-            "candidate_category": "Fresher",
-            "graduation_year": 2027,
-            "skills": {
-                "programming_languages": ["Python"],
-                "frameworks": ["FastAPI"],
-                "tools_and_libraries": ["Git"],
-                "concepts": ["REST APIs"],
+            "resume_analysis": {
+                "status": "valid",
+                "candidate_category": "Fresher",
+                "graduation_year": 2027,
+                "skills": {
+                    "programming_languages": ["Python"],
+                    "frameworks": ["FastAPI"],
+                    "tools_and_libraries": ["Git"],
+                    "concepts": ["REST APIs"],
+                },
+                "experience": [],
+                "projects": [
+                    {
+                        "name": "ReviewLens AI",
+                        "technologies": ["Python", "FastAPI"],
+                        "contributions": ["Built review analysis service"],
+                        "metrics": [],
+                    }
+                ],
+                "achievements": [],
+                "interview_context": {
+                    "experience_level": "Entry Level",
+                    "primary_domains": ["Backend"],
+                    "strongest_skills": ["Python", "FastAPI"],
+                    "interview_focus": ["REST APIs", "Python"],
+                },
             },
-            "experience": [],
-            "projects": [
+            "interview_questions": [
                 {
-                    "name": "ReviewLens AI",
-                    "technologies": ["Python", "FastAPI"],
-                    "contributions": ["Built review analysis service"],
-                    "metrics": [],
-                }
+                    "slot": 1,
+                    "category": "Warm-up",
+                    "question": "Tell me about your background and interest in backend development.",
+                    "evaluation_focus": "Background and career direction.",
+                },
+                {
+                    "slot": 2,
+                    "category": "Core Competence",
+                    "question": "How do you use Python and FastAPI to design REST APIs?",
+                    "evaluation_focus": "Core language and framework fundamentals.",
+                },
+                {
+                    "slot": 3,
+                    "category": "Applied Proof",
+                    "question": "Walk me through your implementation of ReviewLens AI.",
+                    "evaluation_focus": "Project contribution and design choices.",
+                },
+                {
+                    "slot": 4,
+                    "category": "Critical Thinking / Problem Solving",
+                    "question": "How would you troubleshoot failing requests in a backend API service?",
+                    "evaluation_focus": "Practical debugging approach.",
+                },
+                {
+                    "slot": 5,
+                    "category": "Role Fit & Bar-Raiser",
+                    "question": "How do you stay adaptable when requirements change during a project?",
+                    "evaluation_focus": "Ownership and adaptability.",
+                },
             ],
-            "achievements": [],
-            "interview_context": {
-                "experience_level": "Entry Level",
-                "primary_domains": ["Backend"],
-                "strongest_skills": ["Python", "FastAPI"],
-                "interview_focus": ["REST APIs", "Python"],
-            },
         }
     )
 
