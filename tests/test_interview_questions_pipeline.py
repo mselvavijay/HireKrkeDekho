@@ -152,14 +152,54 @@ def test_invalid_question_structure_is_rejected(bad_questions, expected_reason):
 # --- B. Candidate eligibility ---
 
 
-def test_experienced_candidate_receives_empty_questions():
+@pytest.mark.parametrize(
+    "duration",
+    [
+        "Jan 2023 - Dec 2024",  # 24 months (1-2 years)
+        "Jan 2021 - Dec 2024",  # 48 months (3-4 years)
+        "Jan 2020 - Dec 2024",  # 60 months (5-6 years)
+        "Jan 2019 - Dec 2024",  # 72 months (boundary)
+    ],
+)
+def test_experienced_candidate_up_to_72_months_receives_five_questions(duration):
     analysis = _make_analysis(
         category="Experienced",
         experience=[
             {
                 "company": "Example Corp",
                 "role": "Software Engineer",
-                "duration": "Jan 2024 - Dec 2024",
+                "duration": duration,
+                "responsibilities": ["Built APIs."],
+                "technologies": ["Python"],
+                "metrics": [],
+            }
+        ],
+    )
+    validated, err = gre._validate_interview_questions(_make_questions(), analysis)
+
+    assert err is None
+    assert len(validated) == 5
+
+
+@pytest.mark.parametrize(
+    "duration",
+    [
+        "Jan 2018 - Dec 2024",  # 84 months (> 72 months)
+        "Jan 2019 - Jan 2025",  # 73 months (> 72 months)
+        "7 years",
+        None,
+        "",
+        "Recently",
+    ],
+)
+def test_experienced_candidate_over_72_months_or_unreliable_duration_receives_empty_questions(duration):
+    analysis = _make_analysis(
+        category="Experienced",
+        experience=[
+            {
+                "company": "Example Corp",
+                "role": "Software Engineer",
+                "duration": duration,
                 "responsibilities": ["Built APIs."],
                 "technologies": ["Python"],
                 "metrics": [],
@@ -699,3 +739,271 @@ def test_q5_incident_rejection_preserves_valid_groq_extraction(monkeypatch, capl
     assert result["interview_questions"] == []
     assert "slot_5_unsupported_incident_reference" in caplog.text
     assert "outcome=fallback" not in caplog.text
+
+
+# --- I. Experienced candidate safeguards and end-to-end ---
+
+
+def test_experienced_candidate_rejects_unverified_employer_and_unsupported_metric_and_q5_incident():
+    analysis = _make_analysis(
+        category="Experienced",
+        experience=[
+            {
+                "company": "Verified Corp",
+                "role": "Software Engineer",
+                "duration": "Jan 2022 - Dec 2024",
+                "responsibilities": ["Built FastAPI services."],
+                "technologies": ["Python", "FastAPI"],
+                "metrics": [],
+            },
+            {
+                "company": "Unverified Labs",
+                "role": "Backend Developer",
+                "duration": "Jan 2021 - Dec 2021",
+                "responsibilities": ["Worked on backend."],
+                "technologies": ["Python"],
+                "metrics": [],
+                "needs_review": True,
+            },
+        ],
+    )
+
+    bad_employer_q = _make_questions(
+        {5: {"question": "What technical decisions did you make at Unverified Labs?"}}
+    )
+    validated_emp, err_emp = gre._validate_interview_questions(bad_employer_q, analysis)
+    assert validated_emp == []
+    assert err_emp == "slot_5_unverified_employer_reference"
+
+    bad_metric_q = _make_questions(
+        {3: {"question": "How did you reduce latency by 45% in ReviewLens AI?"}}
+    )
+    validated_met, err_met = gre._validate_interview_questions(bad_metric_q, analysis)
+    assert validated_met == []
+    assert err_met == "slot_3_unsupported_metric_reference"
+
+    bad_incident_q = _make_questions(
+        {5: {"question": "Describe a challenging bug you encountered and how you resolved it."}}
+    )
+    validated_inc, err_inc = gre._validate_interview_questions(
+        bad_incident_q,
+        analysis,
+        cleaned_text="EXPERIENCE\nVerified Corp\nSoftware Engineer\nJan 2022 - Dec 2024\nBuilt FastAPI services.",
+    )
+    assert validated_inc == []
+    assert err_inc == "slot_5_unsupported_incident_reference"
+
+
+def test_experienced_candidate_end_to_end_single_groq_call(monkeypatch):
+    resume = (
+        "SKILLS\n"
+        "Python, FastAPI\n\n"
+        "EXPERIENCE\n"
+        "Verified Corp\n"
+        "Software Engineer\n"
+        "Jan 2021 - Dec 2024\n"
+        "Built REST APIs with FastAPI and Python.\n\n"
+        "PROJECTS\n"
+        "ReviewLens AI\n"
+        "Built review analysis API.\n"
+    )
+    analysis = _make_analysis(
+        category="Experienced",
+        experience=[
+            {
+                "company": "Verified Corp",
+                "role": "Software Engineer",
+                "duration": "Jan 2021 - Dec 2024",
+                "responsibilities": ["Built REST APIs with FastAPI and Python."],
+                "technologies": ["Python", "FastAPI"],
+                "metrics": [],
+            }
+        ],
+    )
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(
+        gre,
+        "AsyncGroq",
+        _make_fake_async_groq(
+            json.dumps({"resume_analysis": analysis, "interview_questions": _make_questions()}),
+            calls,
+        ),
+    )
+
+    result = asyncio.run(gre.analyze_resume_with_groq(resume, target_role="Backend Engineer"))
+
+    assert len(calls) == 1
+    assert result["candidate_category"] == "Experienced"
+    assert result["target_role"] == "Backend Engineer"
+    assert len(result["interview_questions"]) == 5
+
+
+@pytest.mark.parametrize("bad_duration", [None, "", "Recently"])
+def test_experienced_candidate_mixed_parseable_and_unparseable_duration_returns_empty(bad_duration):
+    analysis = _make_analysis(
+        category="Experienced",
+        experience=[
+            {
+                "company": "Verified Corp",
+                "role": "Software Engineer",
+                "duration": "Jan 2022 - Dec 2024",
+                "responsibilities": ["Built APIs."],
+                "technologies": ["Python"],
+                "metrics": [],
+            },
+            {
+                "company": "Another Corp",
+                "role": "Backend Engineer",
+                "duration": bad_duration,
+                "responsibilities": ["Maintained services."],
+                "technologies": ["Python"],
+                "metrics": [],
+            },
+        ],
+    )
+    validated, err = gre._validate_interview_questions(_make_questions(), analysis)
+
+    assert err is None
+    assert validated == []
+
+
+def test_experienced_candidate_overlapping_four_year_records_is_eligible():
+    analysis = _make_analysis(
+        category="Experienced",
+        experience=[
+            {
+                "company": "Corp A",
+                "role": "Software Engineer",
+                "duration": "Jan 2021 - Dec 2024",
+                "responsibilities": ["Built APIs."],
+                "technologies": ["Python"],
+                "metrics": [],
+            },
+            {
+                "company": "Corp B",
+                "role": "Backend Consultant",
+                "duration": "Jan 2021 - Dec 2024",
+                "responsibilities": ["Designed services."],
+                "technologies": ["FastAPI"],
+                "metrics": [],
+            },
+        ],
+    )
+    validated, err = gre._validate_interview_questions(_make_questions(), analysis)
+
+    assert err is None
+    assert len(validated) == 5
+
+
+def test_experienced_candidate_non_overlapping_four_year_records_is_ineligible():
+    analysis = _make_analysis(
+        category="Experienced",
+        experience=[
+            {
+                "company": "Corp A",
+                "role": "Software Engineer",
+                "duration": "Jan 2017 - Dec 2020",
+                "responsibilities": ["Built APIs."],
+                "technologies": ["Python"],
+                "metrics": [],
+            },
+            {
+                "company": "Corp B",
+                "role": "Senior Software Engineer",
+                "duration": "Jan 2021 - Dec 2024",
+                "responsibilities": ["Scaled services."],
+                "technologies": ["FastAPI"],
+                "metrics": [],
+            },
+        ],
+    )
+    validated, err = gre._validate_interview_questions(_make_questions(), analysis)
+
+    assert err is None
+    assert validated == []
+
+
+def test_experienced_candidate_eligibility_ignores_needs_review_and_internship_records():
+    analysis = _make_analysis(
+        category="Experienced",
+        experience=[
+            {
+                "company": "Verified Corp",
+                "role": "Software Engineer",
+                "duration": "Jan 2022 - Dec 2024",
+                "responsibilities": ["Built APIs."],
+                "technologies": ["Python"],
+                "metrics": [],
+            },
+            {
+                "company": "Unverified Labs",
+                "role": "Software Engineer",
+                "duration": None,
+                "responsibilities": ["Worked on backend."],
+                "technologies": ["Python"],
+                "metrics": [],
+                "needs_review": True,
+            },
+            {
+                "company": "Early Studio",
+                "role": "Software Engineer Intern",
+                "duration": "5 years",
+                "responsibilities": ["Assisted with testing."],
+                "technologies": ["Python"],
+                "metrics": [],
+            },
+        ],
+    )
+    validated, err = gre._validate_interview_questions(_make_questions(), analysis)
+
+    assert err is None
+    assert len(validated) == 5
+
+
+def test_experienced_candidate_over_72_months_end_to_end_single_groq_call(monkeypatch):
+    resume = (
+        "SKILLS\n"
+        "Python, FastAPI\n\n"
+        "EXPERIENCE\n"
+        "Verified Corp\n"
+        "Senior Software Engineer\n"
+        "Jan 2017 - Dec 2024\n"
+        "Built REST APIs with FastAPI and Python.\n\n"
+        "PROJECTS\n"
+        "ReviewLens AI\n"
+        "Built review analysis API.\n"
+    )
+    analysis = _make_analysis(
+        category="Experienced",
+        experience=[
+            {
+                "company": "Verified Corp",
+                "role": "Senior Software Engineer",
+                "duration": "Jan 2017 - Dec 2024",
+                "responsibilities": ["Built REST APIs with FastAPI and Python."],
+                "technologies": ["Python", "FastAPI"],
+                "metrics": [],
+            }
+        ],
+    )
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(
+        gre,
+        "AsyncGroq",
+        _make_fake_async_groq(
+            json.dumps({"resume_analysis": analysis, "interview_questions": _make_questions()}),
+            calls,
+        ),
+    )
+
+    result = asyncio.run(gre.analyze_resume_with_groq(resume, target_role="Backend Engineer"))
+
+    assert len(calls) == 1
+    assert result["candidate_category"] == "Experienced"
+    assert result["target_role"] == "Backend Engineer"
+    assert result["experience"][0]["company"] == "Verified Corp"
+    assert result["interview_questions"] == []

@@ -232,7 +232,7 @@ def test_upload_resume_empty_target_role_ignores_resume_job_title_returns_null(m
     assert "Resume extraction succeeded via Groq" in caplog.text
     assert "target_role" in body
     assert body["target_role"] is None
-    assert body["interview_questions"] == []
+    assert len(body["interview_questions"]) == 5
 
 
 def test_upload_resume_empty_target_role_ignores_groq_inferred_role_returns_null(monkeypatch, caplog):
@@ -265,7 +265,7 @@ def test_upload_resume_empty_target_role_ignores_groq_inferred_role_returns_null
     assert "Resume extraction succeeded via Groq" in caplog.text
     assert "target_role" in body
     assert body["target_role"] is None
-    assert body["interview_questions"] == []
+    assert len(body["interview_questions"]) == 5
 
 
 def test_upload_resume_user_target_role_overrides_groq_inferred_role(monkeypatch, caplog):
@@ -298,7 +298,7 @@ def test_upload_resume_user_target_role_overrides_groq_inferred_role(monkeypatch
     assert "Resume extraction succeeded via Groq" in caplog.text
     assert "target_role" in body
     assert body["target_role"] == "ML Engineer"
-    assert body["interview_questions"] == []
+    assert len(body["interview_questions"]) == 5
 
 
 _DUMMY_GROQ_ERR = groq.APIConnectionError(

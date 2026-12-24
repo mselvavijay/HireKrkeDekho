@@ -268,7 +268,7 @@ COMBINED OUTPUT & INTERVIEW QUESTIONS:
 - Use this exact 5-stage progression in order, giving each slot a distinct capability and purpose:
   1. Warm-up: ask ONLY for a brief, natural self-introduction. Do NOT request or prescribe projects, skills, technologies, academic details, motivation, learning journey, or career goals, and do NOT personalize Q1 by inserting resume topics. Allow natural wording variations without hardcoding one fixed sentence. Set Q1's evaluation_focus to assess communication clarity and concise self-introduction only.
   2. Core Competence: ask one focused, role-relevant competence question testing fundamentals, practical application, reasoning, or trade-offs (avoid combining unrelated concepts or requesting multiple examples unless essential for clarity; do not turn Q2 into a project walkthrough).
-  3. Applied Proof: whenever at least one suitable resume project exists, Q3 MUST conduct a deep dive into exactly ONE project across Technical, Non-technical, and No-target-role paths. Selection order: (1) select the project most relevant to the target role; (2) if no project directly matches the target role, select the strongest, most substantial, or best-documented project available; (3) for Internship Experienced candidates, a verified internship contribution/project may take priority when more relevant and substantial than a standalone project; (4) do NOT skip an available project in favor of a skill-only or hypothetical question. Select ONE of these four dimensions based on project type, target role, candidate category, and explicit resume evidence, and ask ONE central question about one aspect within it (never combine multiple dimensions into a checklist, and never invent architecture decisions, technology-selection rationale, implementation responsibilities, or metric-improvement methods; a high-level feature or technology mention does NOT establish internal implementation): (a) Architecture — project architecture, structure, or main components, ONLY when supported by documented evidence; (b) Technology/model selection — technologies or models used and why they were selected, asking about selection rationale ONLY when supported by evidence; (c) Implementation and contribution — what the candidate actually built or implemented (for Freshers, this is the preferred fallback when architecture, selection rationale, or evaluation methods lack sufficient evidence); (d) Metrics and outcomes — evaluation metrics, improvement methods, or documented results without assuming undocumented methods or causal explanations. Do NOT force architecture or model-selection questions merely because they sound more advanced. Difficulty: Fresher — prioritize understanding of what they actually built and basic implementation only when documented (no advanced migration, architecture, or production assumptions); Internship Experienced — match depth to verified responsibilities; Experienced — deeper implementation/decisions only when documented. Only when no suitable project exists, fall back to: verified internship/employment contribution -> documented practical skill/achievement -> simple hypothetical application question. Never invent technical decisions or responsibilities.
+  3. Applied Proof: whenever at least one suitable resume project exists, Q3 MUST conduct a deep dive into exactly ONE project across Technical, Non-technical, and No-target-role paths (for Experienced candidates, the Experienced Q3 rule below takes precedence over this project-first rule). Selection order: (1) select the project most relevant to the target role; (2) if no project directly matches the target role, select the strongest, most substantial, or best-documented project available; (3) for Internship Experienced candidates, a verified internship contribution/project may take priority when more relevant and substantial than a standalone project; (4) do NOT skip an available project in favor of a skill-only or hypothetical question. Select ONE of these four dimensions based on project type, target role, candidate category, and explicit resume evidence, and ask ONE central question about one aspect within it (never combine multiple dimensions into a checklist, and never invent architecture decisions, technology-selection rationale, implementation responsibilities, or metric-improvement methods; a high-level feature or technology mention does NOT establish internal implementation): (a) Architecture — project architecture, structure, or main components, ONLY when supported by documented evidence; (b) Technology/model selection — technologies or models used and why they were selected, asking about selection rationale ONLY when supported by evidence; (c) Implementation and contribution — what the candidate actually built or implemented (for Freshers, this is the preferred fallback when architecture, selection rationale, or evaluation methods lack sufficient evidence); (d) Metrics and outcomes — evaluation metrics, improvement methods, or documented results without assuming undocumented methods or causal explanations. Do NOT force architecture or model-selection questions merely because they sound more advanced. Difficulty: Fresher — prioritize understanding of what they actually built and basic implementation only when documented (no advanced migration, architecture, or production assumptions); Internship Experienced — match depth to verified responsibilities; Experienced — deeper implementation/decisions only when documented. Only when no suitable project exists, fall back to: verified internship/employment contribution -> documented practical skill/achievement -> simple hypothetical application question. Never invent technical decisions or responsibilities.
   4. Critical Thinking / Problem Solving: MUST be a completely hypothetical situational problem-solving question across all interview paths — NEVER mention or refer to any resume project, project name, internship, employment, achievement, or past candidate experience, NEVER reuse Q3's project or any other resume project, and NEVER imply the candidate previously experienced the scenario. Present one approachable scenario with ONE central problem-solving task (avoid bundling multiple challenges or unrelated concepts), keeping complexity concrete, role-specific, and experience-appropriate (or matched to broad domain/problem-solving ability when no target role is supplied).
   5. Role Fit & Bar-Raiser: ask ONE focused question about ONE primary behavioral dimension (do not combine unrelated dimensions) using one of two approaches, avoiding Q3's project unless there is a clear reason and a genuinely different, evidence-supported behavioral angle:
      * Option A (preferred default — general behavioral/role-fit): assess ownership, adaptability, learning, decision-making, communication, accountability, or collaboration using open-ended or hypothetical framing without assuming past incidents or undocumented experience.
@@ -304,7 +304,12 @@ COMBINED OUTPUT & INTERVIEW QUESTIONS:
 - Candidate-category difficulty calibration (applies across all slots and interview paths):
   * Fresher: focus on academic background, skills, and personal/capstone projects for Q2–Q5. Never invent employment or internship experience, and do NOT assume professional experience, production deployment, advanced architecture, infrastructure, scalability, security, middleware, or framework expertise unless explicitly supported. Q1: brief self-introduction ONLY; Q2: programming/domain fundamentals and basic-to-intermediate concepts; Q3: follow global Q3's single-dimension rule, prioritizing what they actually built (implementation and contribution) when architecture, selection rationale, or evaluation methods are not sufficiently documented, or a simple beginner-level hypothetical if no project exists; Q4: approachable hypothetical situations testing logical reasoning and basic problem-solving; Q5: prefer general behavioral/role-fit Option A.
   * Internship Experienced: match question depth to verified internship/project responsibilities, exploring practical implementation only when documented. If no suitable internship project exists, use a supported resume project. Never invent internship responsibilities, achievements, or outcomes, and do NOT assume professional-level ownership or architecture responsibilities.
-  * Experienced (verified full-time employment): professional implementation, technical decisions, and challenges may be explored when explicitly documented; still return the valid combined JSON wrapper — Python still discards generated questions and returns an empty array for final Experienced candidates.
+  * Experienced (verified full-time employment, up to 6 years): calibrate depth using explicitly documented resume evidence and employment dates (do not assume unstated experience):
+    - Q1 (Warm-up): brief, natural self-introduction ONLY, following the exact same Q1 rule as Fresher candidates.
+    - Q2 (Core Competence): intermediate-to-advanced role-relevant technical knowledge and practical application, grounded in documented resume skills and the explicit target role (or strongest documented skill/domain when no target role is provided).
+    - Q3 (Applied Proof): takes precedence over the general Q3 rule — deep dive into exactly ONE relevant resume project OR ONE documented professional contribution (do not force a project discussion when a documented professional contribution is the more relevant choice); explore implementation, technical decisions, and responsibilities only when supported by resume evidence, never invent responsibilities or contributions, and avoid repeating the same discussion in Q5.
+    - Q4 (Critical Thinking / Problem Solving): one completely hypothetical scenario calibrated to documented verified full-time experience duration (1–2 years: practical implementation, debugging, and technical reasoning; 3–4 years: complex debugging, performance optimization, and implementation trade-offs; 5–6 years: system-level reasoning, reliability, and architectural trade-offs when relevant); never imply the candidate previously experienced the hypothetical situation or refer to resume projects/employers.
+    - Q5 (Role Fit & Bar-Raiser / Professional Experience): one focused question about professional responsibilities, technical challenges, ownership, or decision-making grounded in documented evidence (without repeating Q3); never invent leadership, achievements, incidents, or responsibilities; if professional details are limited, ask an appropriately open-ended question.
 - Question types and evidence safety (strictly distinguish these three):
   * A. Resume-backed factual questions: every factual claim must be supported by resume evidence. Never invent technologies, employers, projects, responsibilities, internship experience, achievements, leadership, or metrics. Target-role requirements do NOT prove the candidate has a skill.
   * B. Hypothetical scenario questions: use conditional framing ("How would you...", "Suppose...", "Imagine..."). Never turn a hypothetical situation into a past-tense claim or imply the candidate already experienced it. Hypothetical tools or technologies may be used as scenario context, but must NOT be attributed to the candidate.
@@ -848,6 +853,31 @@ def _parse_date_range_months(duration: str, now_ym: int) -> tuple[bool, tuple[in
     return False, None
 
 
+def _parse_verified_record_duration(duration: Any, now_ym: int) -> tuple[str, Any] | None:
+    """Parse a verified record's duration into ('interval', (start_ym, end_ym)) or ('months', int), or None."""
+    if not isinstance(duration, str) or not duration.strip():
+        return None
+    is_date_range, interval = _parse_date_range_months(duration, now_ym)
+    if is_date_range:
+        return ("interval", interval) if interval is not None else None
+
+    dur_match = _EXPLICIT_DURATION_RE.search(duration)
+    if dur_match and (dur_match.group(1) or dur_match.group(2)):
+        years = float(dur_match.group(1) or 0)
+        months = int(dur_match.group(2) or 0)
+        return ("months", int(round(years * 12)) + months)
+    return None
+
+
+def _all_verified_records_have_parseable_duration(verified: list[dict[str, Any]]) -> bool:
+    """Return True if verified is non-empty and every record has a parseable duration."""
+    if not verified:
+        return False
+    now = datetime.now()
+    now_ym = now.year * 12 + now.month
+    return all(_parse_verified_record_duration(record.get("duration"), now_ym) is not None for record in verified)
+
+
 def _estimate_verified_experience_months(verified: list[dict[str, Any]]) -> int:
     """Estimate total verified full-time experience in months, merging overlapping date ranges."""
     now = datetime.now()
@@ -856,20 +886,14 @@ def _estimate_verified_experience_months(verified: list[dict[str, Any]]) -> int:
     explicit_months = 0
 
     for record in verified:
-        duration = record.get("duration")
-        if not isinstance(duration, str) or not duration.strip():
+        parsed = _parse_verified_record_duration(record.get("duration"), now_ym)
+        if parsed is None:
             continue
-        is_date_range, interval = _parse_date_range_months(duration, now_ym)
-        if is_date_range:
-            if interval is not None:
-                intervals.append(interval)
-            continue
-
-        dur_match = _EXPLICIT_DURATION_RE.search(duration)
-        if dur_match and (dur_match.group(1) or dur_match.group(2)):
-            years = float(dur_match.group(1) or 0)
-            months = int(dur_match.group(2) or 0)
-            explicit_months += int(round(years * 12)) + months
+        kind, value = parsed
+        if kind == "interval":
+            intervals.append(value)
+        else:
+            explicit_months += value
 
     if not intervals:
         return explicit_months
@@ -1614,18 +1638,24 @@ def _validate_interview_questions(
 ) -> tuple[list[dict[str, Any]], str | None]:
     """Independently validate generated interview questions against post-processed extraction.
 
-    Returns (questions, error_reason). For Experienced candidates, returns ([], None).
+    Returns (questions, error_reason). For Experienced candidates without reliable
+    duration evidence or with > 72 verified full-time months, returns ([], None).
     """
     category = resume_analysis.get("candidate_category")
+    experience = resume_analysis.get("experience")
     if category == "Experienced":
-        return [], None
+        verified_ft = _verified_full_time_records(experience)
+        if not _all_verified_records_have_parseable_duration(verified_ft):
+            return [], None
+        verified_months = _estimate_verified_experience_months(verified_ft)
+        if verified_months <= 0 or verified_months > 72:
+            return [], None
 
     if not isinstance(raw_questions, list):
         return [], "not_a_list"
     if len(raw_questions) != 5:
         return [], f"expected_5_got_{len(raw_questions)}"
 
-    experience = resume_analysis.get("experience")
     has_verified_internship = bool(_verified_internship_records(experience))
     flagged_employer_patterns = [
         re.compile(r"(?<![A-Za-z0-9])" + re.escape(emp) + r"(?![A-Za-z0-9])", re.IGNORECASE)
