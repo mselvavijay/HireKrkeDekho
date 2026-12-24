@@ -14,40 +14,74 @@ from services import groq_resume_extractor as gre
 def _valid_student_internship_json() -> str:
     return json.dumps(
         {
-            "status": "valid",
-            "candidate_category": "Internship Experienced",
-            "graduation_year": 2027,
-            "skills": {
-                "programming_languages": ["Python"],
-                "frameworks": ["FastAPI"],
-                "tools_and_libraries": ["Git"],
-                "concepts": ["REST APIs"],
+            "resume_analysis": {
+                "status": "valid",
+                "candidate_category": "Internship Experienced",
+                "graduation_year": 2027,
+                "skills": {
+                    "programming_languages": ["Python"],
+                    "frameworks": ["FastAPI"],
+                    "tools_and_libraries": ["Git"],
+                    "concepts": ["REST APIs"],
+                },
+                "experience": [
+                    {
+                        "company": "HireKrkeDekho",
+                        "role": "AI Product and Growth Intern",
+                        "duration": "Dec 2026 – Present",
+                        "responsibilities": ["Worked on AI product growth"],
+                        "technologies": ["Python", "FastAPI"],
+                        "metrics": [],
+                    }
+                ],
+                "projects": [
+                    {
+                        "name": "ReviewLens AI",
+                        "technologies": ["Python", "FastAPI"],
+                        "contributions": ["Built review analysis service"],
+                        "metrics": [],
+                    }
+                ],
+                "achievements": [],
+                "interview_context": {
+                    "experience_level": "Entry Level",
+                    "primary_domains": ["Backend"],
+                    "strongest_skills": ["Python", "FastAPI"],
+                    "interview_focus": ["REST APIs", "Python"],
+                },
             },
-            "experience": [
+            "interview_questions": [
                 {
-                    "company": "HireKrkeDekho",
-                    "role": "AI Product and Growth Intern",
-                    "duration": "Dec 2026 – Present",
-                    "responsibilities": ["Worked on AI product growth"],
-                    "technologies": ["Python", "FastAPI"],
-                    "metrics": [],
-                }
-            ],
-            "projects": [
+                    "slot": 1,
+                    "category": "Warm-up",
+                    "question": "Tell me about your background and the projects you have worked on.",
+                    "evaluation_focus": "Background and career direction.",
+                },
                 {
-                    "name": "ReviewLens AI",
-                    "technologies": ["Python", "FastAPI"],
-                    "contributions": ["Built review analysis service"],
-                    "metrics": [],
-                }
+                    "slot": 2,
+                    "category": "Core Competence",
+                    "question": "How have you applied Python and FastAPI when building REST APIs?",
+                    "evaluation_focus": "Core Python and FastAPI fundamentals.",
+                },
+                {
+                    "slot": 3,
+                    "category": "Applied Proof",
+                    "question": "Walk me through your contributions on ReviewLens AI and the decisions you made.",
+                    "evaluation_focus": "Applied technical contribution and ownership.",
+                },
+                {
+                    "slot": 4,
+                    "category": "Critical Thinking / Problem Solving",
+                    "question": "Suppose an API endpoint becomes slow under traffic. How would you diagnose it?",
+                    "evaluation_focus": "Structured problem solving.",
+                },
+                {
+                    "slot": 5,
+                    "category": "Role Fit & Bar-Raiser",
+                    "question": "How do you incorporate feedback when working with a team?",
+                    "evaluation_focus": "Feedback handling and collaboration.",
+                },
             ],
-            "achievements": [],
-            "interview_context": {
-                "experience_level": "Entry Level",
-                "primary_domains": ["Backend"],
-                "strongest_skills": ["Python", "FastAPI"],
-                "interview_focus": ["REST APIs", "Python"],
-            },
         }
     )
 

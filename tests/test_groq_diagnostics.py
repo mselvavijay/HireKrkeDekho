@@ -231,24 +231,58 @@ def test_api_stage_failures_set_groq_called_true_and_log_category(
 def test_call_groq_single_uses_max_completion_tokens_8192_without_max_tokens(monkeypatch):
     valid_json = json.dumps(
         {
-            "status": "valid",
-            "candidate_category": "Fresher",
-            "graduation_year": 2027,
-            "skills": {
-                "programming_languages": ["Python"],
-                "frameworks": ["FastAPI"],
-                "tools_and_libraries": [],
-                "concepts": ["REST APIs"],
+            "resume_analysis": {
+                "status": "valid",
+                "candidate_category": "Fresher",
+                "graduation_year": 2027,
+                "skills": {
+                    "programming_languages": ["Python"],
+                    "frameworks": ["FastAPI"],
+                    "tools_and_libraries": [],
+                    "concepts": ["REST APIs"],
+                },
+                "experience": [],
+                "projects": [],
+                "achievements": [],
+                "interview_context": {
+                    "experience_level": "Entry Level",
+                    "primary_domains": ["Backend"],
+                    "strongest_skills": ["Python"],
+                    "interview_focus": ["REST APIs"],
+                },
             },
-            "experience": [],
-            "projects": [],
-            "achievements": [],
-            "interview_context": {
-                "experience_level": "Entry Level",
-                "primary_domains": ["Backend"],
-                "strongest_skills": ["Python"],
-                "interview_focus": ["REST APIs"],
-            },
+            "interview_questions": [
+                {
+                    "slot": 1,
+                    "category": "Warm-up",
+                    "question": "Tell me about your background and the kind of backend work you want to pursue.",
+                    "evaluation_focus": "Background and career direction.",
+                },
+                {
+                    "slot": 2,
+                    "category": "Core Competence",
+                    "question": "Explain how you structure a REST API using Python and FastAPI.",
+                    "evaluation_focus": "Core Python and FastAPI fundamentals.",
+                },
+                {
+                    "slot": 3,
+                    "category": "Applied Proof",
+                    "question": "Walk me through the Task Tracker API you built and the key design choices you made.",
+                    "evaluation_focus": "Practical implementation and trade-offs.",
+                },
+                {
+                    "slot": 4,
+                    "category": "Critical Thinking / Problem Solving",
+                    "question": "How would you debug a slow endpoint in a FastAPI service?",
+                    "evaluation_focus": "Debugging and problem-solving approach.",
+                },
+                {
+                    "slot": 5,
+                    "category": "Role Fit & Bar-Raiser",
+                    "question": "How do you handle feedback when collaborating on a technical project?",
+                    "evaluation_focus": "Learning agility and collaboration.",
+                },
+            ],
         }
     )
     calls: list[dict] = []

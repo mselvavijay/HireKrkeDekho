@@ -46,34 +46,72 @@ def _build_pdf_bytes(page_texts: list[str]) -> bytes:
         return pdf.tobytes()
 
 
+def _valid_mock_questions() -> list[dict]:
+    return [
+        {
+            "slot": 1,
+            "category": "Warm-up",
+            "question": "Tell me about your background and the technical areas you are focusing on.",
+            "evaluation_focus": "Background clarity and role direction.",
+        },
+        {
+            "slot": 2,
+            "category": "Core Competence",
+            "question": "How have you applied Python and FastAPI in your projects?",
+            "evaluation_focus": "Core Python and FastAPI fundamentals.",
+        },
+        {
+            "slot": 3,
+            "category": "Applied Proof",
+            "question": "Walk me through the architecture and key decisions behind ReviewLens AI.",
+            "evaluation_focus": "Project ownership and technical trade-offs.",
+        },
+        {
+            "slot": 4,
+            "category": "Critical Thinking / Problem Solving",
+            "question": "How would you debug a FastAPI endpoint experiencing high latency?",
+            "evaluation_focus": "Structured debugging and problem solving.",
+        },
+        {
+            "slot": 5,
+            "category": "Role Fit & Bar-Raiser",
+            "question": "How do you approach learning a new tool when working on a group project?",
+            "evaluation_focus": "Learning agility and collaboration.",
+        },
+    ]
+
+
 def _valid_mock_response_json() -> str:
     return json.dumps(
         {
-            "status": "valid",
-            "candidate_category": "Fresher",
-            "graduation_year": 2027,
-            "skills": {
-                "programming_languages": ["Python"],
-                "frameworks": ["FastAPI"],
-                "tools_and_libraries": ["Git"],
-                "concepts": ["REST APIs"],
+            "resume_analysis": {
+                "status": "valid",
+                "candidate_category": "Fresher",
+                "graduation_year": 2027,
+                "skills": {
+                    "programming_languages": ["Python"],
+                    "frameworks": ["FastAPI"],
+                    "tools_and_libraries": ["Git"],
+                    "concepts": ["REST APIs"],
+                },
+                "experience": [],
+                "projects": [
+                    {
+                        "name": "ReviewLens AI",
+                        "technologies": ["Python", "FastAPI"],
+                        "contributions": ["Built review analysis service."],
+                        "metrics": [],
+                    }
+                ],
+                "achievements": [],
+                "interview_context": {
+                    "experience_level": "Entry Level",
+                    "primary_domains": [],
+                    "strongest_skills": ["Python", "FastAPI"],
+                    "interview_focus": ["Python", "FastAPI", "REST APIs"],
+                },
             },
-            "experience": [],
-            "projects": [
-                {
-                    "name": "ReviewLens AI",
-                    "technologies": ["Python", "FastAPI"],
-                    "contributions": ["Built review analysis service."],
-                    "metrics": [],
-                }
-            ],
-            "achievements": [],
-            "interview_context": {
-                "experience_level": "Entry Level",
-                "primary_domains": [],
-                "strongest_skills": ["Python", "FastAPI"],
-                "interview_focus": ["Python", "FastAPI", "REST APIs"],
-            },
+            "interview_questions": _valid_mock_questions(),
         }
     )
 
@@ -226,58 +264,61 @@ def test_analyze_resume_with_groq_success_applies_all_grounding_safeguards(monke
     )
     mocked_payload = json.dumps(
         {
-            "status": "valid",
-            "candidate_category": "Experienced",
-            "graduation_year": 2029,
-            "skills": {
-                "programming_languages": ["Python", "Haskell"],
-                "frameworks": ["FastAPI"],
-                "tools_and_libraries": ["PostgreSQL"],
-                "concepts": ["REST APIs"],
-            },
-            "experience": [
-                {
-                    "company": "Imaginary Corp",
-                    "role": "Software Engineer",
-                    "duration": "Jan 2024 - Dec 2024",
-                    "responsibilities": ["Built services."],
-                    "technologies": ["Jenkins", "Python"],
-                    "metrics": ["45% faster", "145% throughput"],
+            "resume_analysis": {
+                "status": "valid",
+                "candidate_category": "Experienced",
+                "graduation_year": 2029,
+                "skills": {
+                    "programming_languages": ["Python", "Haskell"],
+                    "frameworks": ["FastAPI"],
+                    "tools_and_libraries": ["PostgreSQL"],
+                    "concepts": ["REST APIs"],
                 },
-                {
-                    "company": "Example Studio",
-                    "role": "Software Engineer",
-                    "duration": "May 2025 - Aug 2025",
-                    "responsibilities": ["Built backend APIs."],
-                    "technologies": ["Python", "Kubernetes"],
-                    "metrics": ["145% throughput", "Saved 30 hours"],
-                },
-            ],
-            "projects": [
-                {
-                    "name": "ReviewLens AI",
-                    "technologies": ["Kubernetes", "FastAPI", "Python"],
-                    "contributions": ["Built REST API service."],
-                    "metrics": ["45% faster", "145% throughput"],
-                }
-            ],
-            "achievements": [],
-            "interview_context": {
-                "experience_level": "Senior Level",
-                "primary_domains": [],
-                "strongest_skills": ["Python", "Haskell", "FastAPI"],
-                "interview_focus": [
-                    "  System   Design  ",
-                    "",
-                    "REST APIs",
-                    "rest apis",
-                    "Python",
-                    "FastAPI",
-                    "PostgreSQL",
-                    "Caching",
-                    "Observability",
+                "experience": [
+                    {
+                        "company": "Imaginary Corp",
+                        "role": "Software Engineer",
+                        "duration": "Jan 2024 - Dec 2024",
+                        "responsibilities": ["Built services."],
+                        "technologies": ["Jenkins", "Python"],
+                        "metrics": ["45% faster", "145% throughput"],
+                    },
+                    {
+                        "company": "Example Studio",
+                        "role": "Software Engineer",
+                        "duration": "May 2025 - Aug 2025",
+                        "responsibilities": ["Built backend APIs."],
+                        "technologies": ["Python", "Kubernetes"],
+                        "metrics": ["145% throughput", "Saved 30 hours"],
+                    },
                 ],
+                "projects": [
+                    {
+                        "name": "ReviewLens AI",
+                        "technologies": ["Kubernetes", "FastAPI", "Python"],
+                        "contributions": ["Built REST API service."],
+                        "metrics": ["45% faster", "145% throughput"],
+                    }
+                ],
+                "achievements": [],
+                "interview_context": {
+                    "experience_level": "Senior Level",
+                    "primary_domains": [],
+                    "strongest_skills": ["Python", "Haskell", "FastAPI"],
+                    "interview_focus": [
+                        "  System   Design  ",
+                        "",
+                        "REST APIs",
+                        "rest apis",
+                        "Python",
+                        "FastAPI",
+                        "PostgreSQL",
+                        "Caching",
+                        "Observability",
+                    ],
+                },
             },
+            "interview_questions": _valid_mock_questions(),
         }
     )
 
