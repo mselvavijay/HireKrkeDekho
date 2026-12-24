@@ -63,7 +63,8 @@ def test_explicit_identifiers_preserve_labels_and_redact_values(line, expected_r
     _, pii_vals = gre.mask_pii(text)
     masked, _ = gre._mask_pii_before_groq(text)
 
-    assert line in pii_vals
+    assert secret_val in pii_vals
+    assert line not in pii_vals
     assert expected_redacted in masked
     assert secret_val not in masked
     assert "PROJECTS\nReviewLens AI" in masked

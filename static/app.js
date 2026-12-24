@@ -439,7 +439,14 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             else if (type === 'success') resumeStatusEl.classList.add('is-success');
         }
 
+        function stopMockInterviewSpeech() {
+            if (window.InterviewTTS && typeof window.InterviewTTS.stop === 'function') {
+                window.InterviewTTS.stop();
+            }
+        }
+
         function handleResumeFileSelection(file) {
+            stopMockInterviewSpeech();
             setResumeStatus('', null);
             resetResumeResults();
             if (startControlsEl) startControlsEl.hidden = true;
@@ -584,6 +591,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                     return;
                 }
                 if (resumeFilenameEl) resumeFilenameEl.textContent = file.name;
+                stopMockInterviewSpeech();
                 isResumeUploading = true;
                 startMockInterviewBtn.disabled = true;
                 startMockInterviewBtn.classList.add('is-loading');
@@ -622,6 +630,9 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                         }
 
                         renderResumeAnalysis(data);
+                        if (statusVal !== 'invalid' && window.InterviewTTS && typeof window.InterviewTTS.speakQuestions === 'function') {
+                            window.InterviewTTS.speakQuestions(data.interview_questions);
+                        }
                     }
                 } catch (e) {
                     setResumeStatus(`Network error: ${e && e.message ? e.message : e}`, 'error');
@@ -1558,6 +1569,9 @@ async function startRaceAttempt() {
         }
 
         function closeMockInterviewModal() {
+            if (window.InterviewTTS && typeof window.InterviewTTS.stop === 'function') {
+                window.InterviewTTS.stop();
+            }
             const overlay = document.getElementById('mock_interview_modal_overlay');
             if (!overlay || !overlay.classList.contains('open')) return;
             overlay.classList.remove('open');
@@ -1971,6 +1985,17 @@ async function startRaceAttempt() {
             if (btn) btn.setAttribute('aria-expanded', 'false');
             document.body.style.overflow = '';
         }
+
+        window.addEventListener('pagehide', () => {
+            if (window.InterviewTTS && typeof window.InterviewTTS.stop === 'function') {
+                window.InterviewTTS.stop();
+            }
+        });
+        window.addEventListener('beforeunload', () => {
+            if (window.InterviewTTS && typeof window.InterviewTTS.stop === 'function') {
+                window.InterviewTTS.stop();
+            }
+        });
 
         // Close drawers and modals on Escape key
         window.addEventListener('keydown', (e) => {

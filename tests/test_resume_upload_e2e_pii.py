@@ -386,12 +386,13 @@ def test_upload_resume_accepts_optional_target_role_without_injecting_into_evide
     assert "ReviewLens AI" in resume_section
 
     body = res.json()
+    assert "target_role" in body
     if expected_role is not None:
         assert "TARGET ROLE (user-provided metadata, NOT resume evidence): Backend Engineer" in before_resume
         assert body["target_role"] == expected_role
     else:
         assert "TARGET ROLE" not in before_resume
-        assert "target_role" not in body
+        assert body["target_role"] is None
 
 
 @pytest.mark.parametrize(

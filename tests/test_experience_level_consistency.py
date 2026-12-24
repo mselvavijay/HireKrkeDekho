@@ -138,6 +138,84 @@ def test_experienced_with_supported_mid_level_preserves_mid_level():
     assert out["interview_context"]["experience_level"] == "Mid Level"
 
 
+def test_future_end_date_is_flagged_and_does_not_establish_senior_level():
+    data = _base_payload(
+        candidate_category="Experienced",
+        graduation_year=2023,
+        experience=[
+            {
+                "company": "Example Corp",
+                "role": "Senior Software Engineer",
+                "duration": "Jan 2024 - Dec 2030",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            }
+        ],
+        experience_level="Senior Level",
+    )
+    out = gre._apply_post_processing(data, "")
+    assert out["experience"][0]["needs_review"] is True
+    assert out["candidate_category"] == "Fresher"
+    assert out["interview_context"]["experience_level"] == "Entry Level"
+    assert gre._estimate_verified_experience_months(data["experience"]) <= 36
+
+
+def test_parenthetical_explicit_duration_not_double_counted_and_overlaps_merged():
+    data = _base_payload(
+        candidate_category="Experienced",
+        graduation_year=2020,
+        experience=[
+            {
+                "company": "Alpha Corp",
+                "role": "Software Engineer",
+                "duration": "Jan 2021 - Dec 2023 (3 years)",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            },
+            {
+                "company": "Beta Corp",
+                "role": "Senior Software Engineer",
+                "duration": "Jan 2022 - Dec 2024 (3 years)",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            },
+        ],
+        experience_level="Senior Level",
+    )
+    assert gre._estimate_verified_experience_months(data["experience"]) == 48
+    out = gre._apply_post_processing(data, "")
+    assert out["candidate_category"] == "Experienced"
+    assert out["interview_context"]["experience_level"] == "Unknown"
+
+
+def test_numeric_date_ranges_supported_and_invalid_or_reversed_ignored():
+    for valid_range in ("01/2019 - 12/2025", "2019-01 - 2025-12"):
+        data = _base_payload(
+            candidate_category="Experienced",
+            graduation_year=2018,
+            experience=[
+                {
+                    "company": "Example Corp",
+                    "role": "Senior Software Engineer",
+                    "duration": valid_range,
+                    "responsibilities": [],
+                    "technologies": [],
+                    "metrics": [],
+                }
+            ],
+            experience_level="Senior Level",
+        )
+        assert gre._estimate_verified_experience_months(data["experience"]) == 84
+        out = gre._apply_post_processing(data, "")
+        assert out["interview_context"]["experience_level"] == "Senior Level"
+
+    for invalid_range in ("13/2019 - 12/2025", "2019-00 - 2025-12", "12/2024 - 01/2020", "2024-12 - 2020-01"):
+        assert gre._estimate_verified_experience_months([{"duration": invalid_range}]) == 0
+
+
 def test_experienced_with_unsupported_senior_level_not_preserved():
     past_year = datetime.now().year - 1
     data = _base_payload(
@@ -258,6 +336,106 @@ def test_senior_sounding_title_with_short_duration_does_not_preserve_senior_leve
     assert out["interview_context"]["experience_level"] == "Unknown"
 
 
+def test_experienced_with_six_years_preserves_senior_level():
+    data = _base_payload(
+        candidate_category="Experienced",
+        graduation_year=2018,
+        experience=[
+            {
+                "company": "Example Corp",
+                "role": "Senior Software Engineer",
+                "duration": "Jan 2019 - Dec 2024",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            }
+        ],
+        experience_level="Senior Level",
+    )
+    out = gre._apply_post_processing(data, "")
+    assert out["candidate_category"] == "Experienced"
+    assert out["interview_context"]["experience_level"] == "Senior Level"
+
+
+def test_experienced_with_two_non_overlapping_three_year_roles_preserves_senior_level():
+    data = _base_payload(
+        candidate_category="Experienced",
+        graduation_year=2018,
+        experience=[
+            {
+                "company": "Alpha Corp",
+                "role": "Software Engineer",
+                "duration": "Jan 2019 - Dec 2021",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            },
+            {
+                "company": "Beta Corp",
+                "role": "Senior Software Engineer",
+                "duration": "Jan 2022 - Dec 2024",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            },
+        ],
+        experience_level="Senior Level",
+    )
+    out = gre._apply_post_processing(data, "")
+    assert out["candidate_category"] == "Experienced"
+    assert out["interview_context"]["experience_level"] == "Senior Level"
+
+
+def test_experienced_with_overlapping_three_year_roles_does_not_preserve_senior_level():
+    data = _base_payload(
+        candidate_category="Experienced",
+        graduation_year=2021,
+        experience=[
+            {
+                "company": "Alpha Corp",
+                "role": "Software Engineer",
+                "duration": "Jan 2022 - Dec 2024",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            },
+            {
+                "company": "Beta Corp",
+                "role": "Senior Software Engineer",
+                "duration": "Jan 2022 - Dec 2024",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            },
+        ],
+        experience_level="Senior Level",
+    )
+    out = gre._apply_post_processing(data, "")
+    assert out["candidate_category"] == "Experienced"
+    assert out["interview_context"]["experience_level"] == "Unknown"
+
+
+def test_experienced_with_missing_duration_does_not_preserve_senior_level():
+    data = _base_payload(
+        candidate_category="Experienced",
+        graduation_year=2018,
+        experience=[
+            {
+                "company": "Alpha Corp",
+                "role": "Senior Software Engineer",
+                "duration": None,
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            }
+        ],
+        experience_level="Senior Level",
+    )
+    out = gre._apply_post_processing(data, "")
+    assert out["candidate_category"] == "Experienced"
+    assert out["interview_context"]["experience_level"] == "Unknown"
+
+
 def test_student_with_internship_and_campus_volunteer_is_internship_experienced():
     future_year = datetime.now().year + 1
     data = _base_payload(
@@ -334,6 +512,84 @@ def test_student_with_full_time_software_engineer_becomes_experienced():
     assert out["interview_context"]["experience_level"] == "Mid Level"
 
 
+def test_future_end_date_is_flagged_and_does_not_establish_senior_level():
+    data = _base_payload(
+        candidate_category="Experienced",
+        graduation_year=2023,
+        experience=[
+            {
+                "company": "Example Corp",
+                "role": "Senior Software Engineer",
+                "duration": "Jan 2024 - Dec 2030",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            }
+        ],
+        experience_level="Senior Level",
+    )
+    out = gre._apply_post_processing(data, "")
+    assert out["experience"][0]["needs_review"] is True
+    assert out["candidate_category"] == "Fresher"
+    assert out["interview_context"]["experience_level"] == "Entry Level"
+    assert gre._estimate_verified_experience_months(data["experience"]) <= 36
+
+
+def test_parenthetical_explicit_duration_not_double_counted_and_overlaps_merged():
+    data = _base_payload(
+        candidate_category="Experienced",
+        graduation_year=2020,
+        experience=[
+            {
+                "company": "Alpha Corp",
+                "role": "Software Engineer",
+                "duration": "Jan 2021 - Dec 2023 (3 years)",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            },
+            {
+                "company": "Beta Corp",
+                "role": "Senior Software Engineer",
+                "duration": "Jan 2022 - Dec 2024 (3 years)",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            },
+        ],
+        experience_level="Senior Level",
+    )
+    assert gre._estimate_verified_experience_months(data["experience"]) == 48
+    out = gre._apply_post_processing(data, "")
+    assert out["candidate_category"] == "Experienced"
+    assert out["interview_context"]["experience_level"] == "Unknown"
+
+
+def test_numeric_date_ranges_supported_and_invalid_or_reversed_ignored():
+    for valid_range in ("01/2019 - 12/2025", "2019-01 - 2025-12"):
+        data = _base_payload(
+            candidate_category="Experienced",
+            graduation_year=2018,
+            experience=[
+                {
+                    "company": "Example Corp",
+                    "role": "Senior Software Engineer",
+                    "duration": valid_range,
+                    "responsibilities": [],
+                    "technologies": [],
+                    "metrics": [],
+                }
+            ],
+            experience_level="Senior Level",
+        )
+        assert gre._estimate_verified_experience_months(data["experience"]) == 84
+        out = gre._apply_post_processing(data, "")
+        assert out["interview_context"]["experience_level"] == "Senior Level"
+
+    for invalid_range in ("13/2019 - 12/2025", "2019-00 - 2025-12", "12/2024 - 01/2020", "2024-12 - 2020-01"):
+        assert gre._estimate_verified_experience_months([{"duration": invalid_range}]) == 0
+
+
 def test_volunteer_text_in_company_or_responsibility_does_not_exclude_full_time_role():
     past_year = datetime.now().year - 2
     data = _base_payload(
@@ -354,5 +610,83 @@ def test_volunteer_text_in_company_or_responsibility_does_not_exclude_full_time_
     out = gre._apply_post_processing(data, "")
     assert out["candidate_category"] == "Experienced"
     assert out["interview_context"]["experience_level"] == "Mid Level"
+
+
+def test_future_end_date_is_flagged_and_does_not_establish_senior_level():
+    data = _base_payload(
+        candidate_category="Experienced",
+        graduation_year=2023,
+        experience=[
+            {
+                "company": "Example Corp",
+                "role": "Senior Software Engineer",
+                "duration": "Jan 2024 - Dec 2030",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            }
+        ],
+        experience_level="Senior Level",
+    )
+    out = gre._apply_post_processing(data, "")
+    assert out["experience"][0]["needs_review"] is True
+    assert out["candidate_category"] == "Fresher"
+    assert out["interview_context"]["experience_level"] == "Entry Level"
+    assert gre._estimate_verified_experience_months(data["experience"]) <= 36
+
+
+def test_parenthetical_explicit_duration_not_double_counted_and_overlaps_merged():
+    data = _base_payload(
+        candidate_category="Experienced",
+        graduation_year=2020,
+        experience=[
+            {
+                "company": "Alpha Corp",
+                "role": "Software Engineer",
+                "duration": "Jan 2021 - Dec 2023 (3 years)",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            },
+            {
+                "company": "Beta Corp",
+                "role": "Senior Software Engineer",
+                "duration": "Jan 2022 - Dec 2024 (3 years)",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            },
+        ],
+        experience_level="Senior Level",
+    )
+    assert gre._estimate_verified_experience_months(data["experience"]) == 48
+    out = gre._apply_post_processing(data, "")
+    assert out["candidate_category"] == "Experienced"
+    assert out["interview_context"]["experience_level"] == "Unknown"
+
+
+def test_numeric_date_ranges_supported_and_invalid_or_reversed_ignored():
+    for valid_range in ("01/2019 - 12/2025", "2019-01 - 2025-12"):
+        data = _base_payload(
+            candidate_category="Experienced",
+            graduation_year=2018,
+            experience=[
+                {
+                    "company": "Example Corp",
+                    "role": "Senior Software Engineer",
+                    "duration": valid_range,
+                    "responsibilities": [],
+                    "technologies": [],
+                    "metrics": [],
+                }
+            ],
+            experience_level="Senior Level",
+        )
+        assert gre._estimate_verified_experience_months(data["experience"]) == 84
+        out = gre._apply_post_processing(data, "")
+        assert out["interview_context"]["experience_level"] == "Senior Level"
+
+    for invalid_range in ("13/2019 - 12/2025", "2019-00 - 2025-12", "12/2024 - 01/2020", "2024-12 - 2020-01"):
+        assert gre._estimate_verified_experience_months([{"duration": invalid_range}]) == 0
 
 

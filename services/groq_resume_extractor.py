@@ -588,18 +588,10 @@ class ResumeExtractionOutput(StrictResumeModel):
     projects: list[ResumeProject] = Field(...)
     achievements: list[str] = Field(...)
     interview_context: ResumeInterviewContext = Field(...)
-    target_role: str | None = Field(default=None)
-
-    @model_serializer(mode="wrap")
-    def _serialize_output(self, handler: Any) -> dict[str, Any]:
-        data = handler(self)
-        if data.get("target_role") is None:
-            data.pop("target_role", None)
-        return data
 
 
 class InterviewQuestion(StrictResumeModel):
-    slot: int = Field(...)
+    slot: int = Field(..., ge=1, le=5)
     category: Literal[
         "Warm-up",
         "Core Competence",
@@ -609,6 +601,10 @@ class InterviewQuestion(StrictResumeModel):
     ] = Field(...)
     question: str = Field(...)
     evaluation_focus: str = Field(...)
+
+
+class ResumeAnalysisWithQuestionsOutput(ResumeExtractionOutput):
+    interview_questions: list[InterviewQuestion] = Field(default_factory=list)
 
 
 def extract_pdf_text(file_bytes: bytes) -> str:
@@ -670,15 +666,22 @@ def _extract_start_year(duration: Any) -> int | None:
 
 
 def flag_future_employment_records(data: dict[str, Any]) -> None:
-    """Flag employment records whose start year is after the current calendar year."""
+    """Flag employment records whose start or end year is after the current calendar year."""
     current_year = datetime.now().year
     for record in data.get("experience", []):
         if not isinstance(record, dict):
             continue
-        start_year = _extract_start_year(record.get("duration"))
+        duration = record.get("duration")
+        start_year = _extract_start_year(duration)
         if start_year is not None and start_year > current_year:
             record["needs_review"] = True
             record["review_reason"] = "Employment start year is in the future."
+            continue
+        if isinstance(duration, str):
+            years = [int(y) for y in _START_YEAR_RE.findall(duration)]
+            if any(y > current_year for y in years):
+                record["needs_review"] = True
+                record["review_reason"] = "Employment end year is in the future."
 
 
 _INTERNSHIP_ROLE_RE = re.compile(
@@ -753,6 +756,136 @@ def normalize_candidate_category(data: dict[str, Any]) -> None:
     data["candidate_category"] = "Fresher"
 
 
+_MONTH_NAME_MAP = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+_DATE_RANGE_PARTS_RE = re.compile(
+    r"(?i)^\s*"
+    r"(?:(?P<sm>[a-z]+)\.?\s+)?(?P<sy>(?:19|20)\d{2})"
+    r"\s*(?:-|–|—|to)\s*"
+    r"(?P<end>present|current|ongoing|(?:(?P<em>[a-z]+)\.?\s+)?(?P<ey>(?:19|20)\d{2}))"
+    r"\s*$"
+)
+_MM_YYYY_RANGE_RE = re.compile(
+    r"(?i)^\s*"
+    r"(?P<sm>\d{1,2})/(?P<sy>(?:19|20)\d{2})"
+    r"\s*(?:-|–|—|to)\s*"
+    r"(?P<end>present|current|ongoing|(?P<em>\d{1,2})/(?P<ey>(?:19|20)\d{2}))"
+    r"\s*$"
+)
+_YYYY_MM_RANGE_RE = re.compile(
+    r"(?i)^\s*"
+    r"(?P<sy>(?:19|20)\d{2})-(?P<sm>\d{1,2})"
+    r"\s*(?:-|–|—|to)\s*"
+    r"(?P<end>present|current|ongoing|(?P<ey>(?:19|20)\d{2})-(?P<em>\d{1,2}))"
+    r"\s*$"
+)
+_TRAILING_PAREN_RE = re.compile(r"\s*\([^)]*\)\s*$")
+_EXPLICIT_DURATION_RE = re.compile(
+    r"(?i)(?:(\d+(?:\.\d+)?)\s*(?:years?|yrs?))?\s*(?:(\d+)\s*(?:months?|mos?))?"
+)
+
+
+def _parse_date_range_months(duration: str, now_ym: int) -> tuple[bool, tuple[int, int] | None]:
+    """Return (looks_like_date_range, (start_ym, end_ym) or None) for supported date formats."""
+    cleaned = _TRAILING_PAREN_RE.sub("", duration).strip()
+
+    for pattern in (_MM_YYYY_RANGE_RE, _YYYY_MM_RANGE_RE):
+        match = pattern.match(cleaned)
+        if not match:
+            continue
+        sm = int(match.group("sm"))
+        sy = int(match.group("sy"))
+        if not (1 <= sm <= 12):
+            return True, None
+        start_ym = sy * 12 + sm
+
+        end_raw = match.group("end").casefold()
+        if end_raw in {"present", "current", "ongoing"}:
+            end_ym = now_ym
+        else:
+            em = int(match.group("em"))
+            ey = int(match.group("ey"))
+            if not (1 <= em <= 12):
+                return True, None
+            end_ym = ey * 12 + em
+
+        if start_ym > now_ym or end_ym < start_ym:
+            return True, None
+        return True, (start_ym, min(end_ym, now_ym))
+
+    match = _DATE_RANGE_PARTS_RE.match(cleaned)
+    if match:
+        sy = int(match.group("sy"))
+        sm_raw = (match.group("sm") or "").casefold()
+        sm = _MONTH_NAME_MAP.get(sm_raw, 1)
+        start_ym = sy * 12 + sm
+
+        end_raw = match.group("end").casefold()
+        if end_raw in {"present", "current", "ongoing"}:
+            end_ym = now_ym
+        else:
+            ey = int(match.group("ey"))
+            em_raw = (match.group("em") or "").casefold()
+            em = _MONTH_NAME_MAP.get(em_raw, 12)
+            end_ym = ey * 12 + em
+
+        if start_ym > now_ym or end_ym < start_ym:
+            return True, None
+        return True, (start_ym, min(end_ym, now_ym))
+
+    return False, None
+
+
+def _estimate_verified_experience_months(verified: list[dict[str, Any]]) -> int:
+    """Estimate total verified full-time experience in months, merging overlapping date ranges."""
+    now = datetime.now()
+    now_ym = now.year * 12 + now.month
+    intervals: list[tuple[int, int]] = []
+    explicit_months = 0
+
+    for record in verified:
+        duration = record.get("duration")
+        if not isinstance(duration, str) or not duration.strip():
+            continue
+        is_date_range, interval = _parse_date_range_months(duration, now_ym)
+        if is_date_range:
+            if interval is not None:
+                intervals.append(interval)
+            continue
+
+        dur_match = _EXPLICIT_DURATION_RE.search(duration)
+        if dur_match and (dur_match.group(1) or dur_match.group(2)):
+            years = float(dur_match.group(1) or 0)
+            months = int(dur_match.group(2) or 0)
+            explicit_months += int(round(years * 12)) + months
+
+    if not intervals:
+        return explicit_months
+
+    intervals.sort()
+    merged: list[list[int]] = [[intervals[0][0], intervals[0][1]]]
+    for start_ym, end_ym in intervals[1:]:
+        if start_ym <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], end_ym)
+        else:
+            merged.append([start_ym, end_ym])
+
+    range_months = sum(end_ym - start_ym + 1 for start_ym, end_ym in merged)
+    return range_months + explicit_months
+
+
 def normalize_experience_level(data: dict[str, Any]) -> None:
     """Enforce consistency between candidate_category and interview_context.experience_level."""
     ic = data.get("interview_context")
@@ -775,6 +908,11 @@ def normalize_experience_level(data: dict[str, Any]) -> None:
 
     current_level = ic.get("experience_level")
     if current_level == "Mid Level":
+        return
+    if current_level == "Senior Level":
+        if _estimate_verified_experience_months(verified) >= 60:
+            return
+        ic["experience_level"] = "Unknown"
         return
 
     ic["experience_level"] = "Unknown"
@@ -1300,26 +1438,8 @@ def _resolve_target_role(
     data: dict[str, Any],
     user_target_role: str | None = None,
 ) -> None:
-    """Set target_role from user input, else preserve any resume-derived role, else None."""
-    if isinstance(user_target_role, str) and user_target_role.strip():
-        data["target_role"] = user_target_role.strip()
-        return
-
-    existing = data.get("target_role")
-    if isinstance(existing, str) and existing.strip():
-        data["target_role"] = existing.strip()
-        return
-
-    experience = data.get("experience")
-    if isinstance(experience, list):
-        for record in experience:
-            if isinstance(record, dict) and record.get("needs_review") is not True:
-                role = record.get("role")
-                if isinstance(role, str) and role.strip():
-                    data["target_role"] = role.strip()
-                    return
-
-    data["target_role"] = None
+    """Set target_role exclusively from explicit user input, else None (never inferred)."""
+    data["target_role"] = _normalize_target_role(user_target_role)
 
 
 def _apply_post_processing(
@@ -1349,11 +1469,6 @@ def _apply_post_processing(
     normalize_groq_interview_focus(data)
     _resolve_target_role(data, target_role)
     return ResumeExtractionOutput.model_validate(data).model_dump()
-
-
-def _groq_structured_output_schema() -> dict[str, Any]:
-    """Return the standalone project's exact Groq response schema."""
-    return json.loads(json.dumps(RESUME_SCHEMA))
 
 
 def _groq_combined_output_schema() -> dict[str, Any]:
@@ -1499,8 +1614,6 @@ def _validate_interview_questions(
 ) -> tuple[list[dict[str, Any]], str | None]:
     """Independently validate generated interview questions against post-processed extraction.
 
-    shortcut: cleaned_text is accepted for call-site compatibility; metric validation uses
-    grounded projects[].metrics and verified experience[].metrics instead of raw document numbers.
     Returns (questions, error_reason). For Experienced candidates, returns ([], None).
     """
     category = resume_analysis.get("candidate_category")
@@ -1521,6 +1634,7 @@ def _validate_interview_questions(
     supported_metrics = _supported_metric_values(resume_analysis)
 
     validated: list[dict[str, Any]] = []
+    seen_questions: set[str] = set()
     for idx, item in enumerate(raw_questions, start=1):
         if not isinstance(item, dict):
             return [], f"slot_{idx}_not_an_object"
@@ -1541,6 +1655,10 @@ def _validate_interview_questions(
             return [], f"slot_{idx}_empty_question"
         if not eval_focus:
             return [], f"slot_{idx}_empty_evaluation_focus"
+        question_key = re.sub(r"[^a-z0-9]+", " ", question_text.casefold()).strip()
+        if question_key in seen_questions:
+            return [], f"slot_{idx}_duplicate_question"
+        seen_questions.add(question_key)
         if (
             category == "Fresher"
             and not has_verified_internship
@@ -1953,7 +2071,7 @@ _FALLBACK_SKILL_GROUPS = {
         "tensorflow", "pytorch", "keras", "scikit-learn", "pandas", "numpy",
         "scipy", "matplotlib", "seaborn", "opencv", "hugging face", "langchain",
         "nltk", "spacy", "faiss", "chromadb", "pinecone", "power bi", "tableau",
-        "power bi", "tableau", "spark", "hadoop", "airflow", "jest", "pytest",
+        "spark", "hadoop", "airflow", "jest", "pytest",
         "selenium", "playwright", "sonarqube", "sonarcloud", "uipath", "uipath rpa",
         "automation anywhere", "blue prism", "gitlab ci", "circleci", "argocd",
     },
@@ -2168,11 +2286,16 @@ def _sanitize_fallback_entity(value: str | None, pii_values: list[str]) -> str |
     return sanitized
 
 
-def _build_local_fallback_output(text: str) -> dict[str, Any]:
+def _build_local_fallback_output(
+    text: str,
+    *,
+    pii_values: list[str] | None = None,
+) -> dict[str, Any]:
     """Convert deterministic local extraction into the standalone output contract."""
     local = analyze_resume(text)
     sections = parse_resume_sections(text)
-    pii_values = mask_pii(text)[1]
+    if pii_values is None:
+        pii_values = mask_pii(text)[1]
     category = local.get("candidate_category")
     if category == "Experienced":
         candidate_category = "Experienced"
@@ -3486,6 +3609,10 @@ def _merge_groq_extractions(e1: GroqResumeExtraction, e2: GroqResumeExtraction) 
     )
 
 
+class PiiSecurityError(ValueError):
+    """Raised when unmasked PII is detected in an outgoing Groq payload."""
+
+
 class _GroqResponseParseError(Exception):
     def __init__(
         self,
@@ -3521,6 +3648,8 @@ def _groq_failure_category(exc: Exception) -> str:
         return "schema_validation_error"
     if isinstance(exc, json.JSONDecodeError):
         return "json_parse_error"
+    if isinstance(exc, PiiSecurityError):
+        return "pii_block"
     if isinstance(exc, ValueError):
         msg = str(exc)
         if msg.startswith("groq request blocked: unmasked PII detected"):
@@ -3550,75 +3679,37 @@ def _safe_finish_reason(reason: str | None) -> str:
     return "other"
 
 
-def _groq_retry_wait_budget() -> float:
-    configured = os.getenv("GROQ_MAX_RETRY_WAIT_SECONDS")
-    if configured is None:
-        return GROQ_MAX_RETRY_WAIT_SECONDS
-    try:
-        value = float(configured)
-    except ValueError:
-        return GROQ_MAX_RETRY_WAIT_SECONDS
-    if not math.isfinite(value) or value < 0:
-        return GROQ_MAX_RETRY_WAIT_SECONDS
-    return min(value, GROQ_MAX_RETRY_WAIT_SECONDS)
+def _extract_labelled_location_values(text: str) -> set[str]:
+    """Return casefolded values from Location:/City: labels (excluding full street addresses)."""
+    values: set[str] = set()
+    for match in _ADDRESS_LABEL_MASK_RE.finditer(text):
+        label = match.group(1).casefold()
+        if "location" in label or "city" in label:
+            val = match.group(2).strip()
+            if val:
+                values.add(val.casefold())
+    return values
 
 
-def _retry_after_delay(
-    response: httpx.Response, budget: float
-) -> tuple[float | None, str]:
-    retry_after_header = response.headers.get("Retry-After")
-    if retry_after_header is None:
-        return None, "retry_after_missing"
-    retry_after = retry_after_header.strip()
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", retry_after):
-        return None, "retry_after_invalid"
-    try:
-        delay = float(retry_after)
-    except ValueError:
-        return None, "retry_after_invalid"
-    if not math.isfinite(delay) or delay < 0:
-        return None, "retry_after_invalid"
-    if delay > budget:
-        return None, "retry_after_exceeds_budget"
-    return delay, "retry_after_within_budget"
-
-
-async def _post_groq_with_429_retry(
-    client: httpx.AsyncClient,
-    *,
-    stage: Literal["primary_extraction", "skills_validation"],
-    headers: dict[str, str],
-    payload: dict[str, Any],
-    pii_values: list[str] | None = None,
-) -> httpx.Response:
-    if _payload_contains_pii(payload, pii_values):
-        raise ValueError("groq request blocked: unmasked PII detected in outgoing payload")
-
-    response = await client.post(GROQ_CHAT_URL, headers=headers, json=payload)
-    if response.status_code != 429:
-        return response
-
-    delay, reason = _retry_after_delay(response, _groq_retry_wait_budget())
-    logger.info(
-        "groq_diagnostic stage=%s retry_attempted=%s retry_reason=%s http_status=429",
-        stage,
-        str(delay is not None).lower(),
-        reason,
+def _outgoing_resume_has_pii(
+    content_text: str,
+    pii_values: list[str] | None,
+    location_only_values: set[str] | None = None,
+) -> bool:
+    """Check outgoing resume text for unmasked PII, allowing labelled cities inside institution lines."""
+    if not pii_values:
+        return False
+    loc_cf = location_only_values or set()
+    strict_values = [v for v in pii_values if v and v.casefold() not in loc_cf]
+    if _payload_contains_pii({"resume_text": content_text}, strict_values):
+        return True
+    if not loc_cf:
+        return False
+    loc_values = [v for v in pii_values if v and v.casefold() in loc_cf]
+    non_institution_text = "\n".join(
+        line for line in content_text.splitlines() if not _INSTITUTION_RE.search(line)
     )
-    if delay is None:
-        return response
-
-    await asyncio.sleep(delay)
-    if _payload_contains_pii(payload, pii_values):
-        raise ValueError("groq request blocked: unmasked PII detected in outgoing payload")
-    response = await client.post(GROQ_CHAT_URL, headers=headers, json=payload)
-    if response.status_code == 429:
-        logger.info(
-            "groq_diagnostic stage=%s retry_attempted=false "
-            "retry_reason=retry_limit_reached http_status=429",
-            stage,
-        )
-    return response
+    return _payload_contains_pii({"resume_text": non_institution_text}, loc_values)
 
 
 async def _call_groq_single(
@@ -3628,6 +3719,7 @@ async def _call_groq_single(
     pii_values: list[str] | None = None,
     diag_state: dict[str, bool] | None = None,
     target_role: str | None = None,
+    location_only_values: set[str] | None = None,
 ) -> tuple[ResumeExtractionOutput, Any, str | None]:
     target_role_context = (
         "TARGET ROLE (user-provided metadata, NOT resume evidence): "
@@ -3654,13 +3746,8 @@ async def _call_groq_single(
             "schema": _groq_combined_output_schema(),
         },
     }
-    payload = {
-        "model": model,
-        "messages": messages,
-        "response_format": response_format,
-    }
-    if _payload_contains_pii(payload, pii_values):
-        raise ValueError("groq request blocked: unmasked PII detected in outgoing payload")
+    if _outgoing_resume_has_pii(content_text, pii_values, location_only_values):
+        raise PiiSecurityError("Resume could not be processed due to privacy protection checks.")
 
     try:
         if diag_state is not None:
@@ -3818,6 +3905,8 @@ def mask_pii(text: str) -> tuple[str, list[str]]:
     counters: dict[str, int] = {}
 
     def placeholder(kind: str, value: str) -> str:
+        if _PII_PLACEHOLDER_RE.fullmatch(value):
+            return value
         key = (kind, value)
         if key not in mapping:
             counters[kind] = counters.get(kind, 0) + 1
@@ -3907,7 +3996,7 @@ def mask_pii(text: str) -> tuple[str, list[str]]:
     masked = sub(_URL_MASK_RE, "URL", masked)
     masked = _SOCIAL_HANDLE_MASK_RE.sub(lambda m: m.group(1) + placeholder("URL", m.group(2)), masked)
     masked = _ADDRESS_LABEL_MASK_RE.sub(
-        lambda m: m.group(1) + placeholder("ADDRESS", m.group(0).strip()),
+        lambda m: m.group(1) + placeholder("ADDRESS", m.group(2).strip()),
         masked,
     )
     address_lines = masked.split("\n")
@@ -3918,11 +4007,11 @@ def mask_pii(text: str) -> tuple[str, list[str]]:
     masked = "\n".join(address_lines)
     masked = sub(_ADDRESS_MASK_RE, "ADDRESS", masked)
     masked = _DOB_LABEL_RE.sub(
-        lambda m: m.group(1) + placeholder("ID", m.group(0).strip()),
+        lambda m: m.group(1) + placeholder("ID", m.group(2).strip()),
         masked,
     )
     masked = _EXPLICIT_ID_LABEL_RE.sub(
-        lambda m: m.group(1) + placeholder("ID", m.group(0).strip()),
+        lambda m: m.group(1) + placeholder("ID", m.group(2).strip()),
         masked,
     )
     masked = sub(_AADHAAR_RE, "ID", masked)
@@ -3948,22 +4037,30 @@ def _normalize_target_role(target_role: str | None) -> str | None:
     return cleaned or None
 
 
+def _build_fallback_response(
+    text: str,
+    normalized_target_role: str | None,
+    *,
+    pii_values: list[str] | None = None,
+) -> dict[str, Any]:
+    """Build and validate the deterministic local fallback response lazily."""
+    fallback = _apply_post_processing(
+        _build_local_fallback_output(text, pii_values=pii_values),
+        text,
+        ground_skills=False,
+        target_role=normalized_target_role,
+    )
+    fallback["interview_questions"] = []
+    return ResumeAnalysisWithQuestionsOutput.model_validate(fallback).model_dump()
+
+
 async def analyze_resume_with_groq(text: str, target_role: str | None = None) -> dict:
-    """Return the standalone extraction contract with Pydantic validation and local fallback."""
+    """Return the combined extraction + interview-questions contract with single-call Groq and lazy fallback."""
     text = _clean_resume_text(text)
     normalized_target_role = _normalize_target_role(target_role)
 
     validate_no_emojis(text)
     validate_resume_content(text)
-    fallback = _apply_post_processing(
-        _build_local_fallback_output(text),
-        text,
-        ground_skills=False,
-        target_role=target_role,
-    )
-    if normalized_target_role is not None:
-        fallback["target_role"] = normalized_target_role
-    fallback["interview_questions"] = []
 
     model = os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL
     api_key = os.getenv("GROQ_API_KEY", "").strip()
@@ -3974,7 +4071,7 @@ async def analyze_resume_with_groq(text: str, target_role: str | None = None) ->
             "failure_category=missing_api_key response_parsed=false",
             model,
         )
-        return fallback
+        return _build_fallback_response(text, normalized_target_role)
 
     try:
         timeout = float(os.getenv("GROQ_RESUME_TIMEOUT_SECONDS", str(DEFAULT_TIMEOUT_SECONDS)))
@@ -3982,11 +4079,13 @@ async def analyze_resume_with_groq(text: str, target_role: str | None = None) ->
         timeout = DEFAULT_TIMEOUT_SECONDS
 
     diag_state = {"groq_called": False}
+    pii_values: list[str] | None = None
 
     try:
         # Keep the existing detector as a request-boundary check while the
         # standalone filter determines the actual text sent to Groq.
         pii_values = mask_pii(text)[1]
+        location_only_values = _extract_labelled_location_values(text)
         masked_text, redaction_log = _mask_pii_before_groq(text)
         if not masked_text.strip():
             raise ValueError("There is no usable resume text left after privacy filtering.")
@@ -3995,7 +4094,7 @@ async def analyze_resume_with_groq(text: str, target_role: str | None = None) ->
         async with AsyncGroq(
             api_key=api_key,
             timeout=timeout,
-            max_retries=1,
+            max_retries=0,
         ) as client:
             parsed, raw_questions, _ = await _call_groq_single(
                 client,
@@ -4004,13 +4103,14 @@ async def analyze_resume_with_groq(text: str, target_role: str | None = None) ->
                 pii_values=pii_values,
                 diag_state=diag_state,
                 target_role=normalized_target_role,
+                location_only_values=location_only_values,
             )
         logger.info("Resume extraction succeeded via Groq (model=%s).", model)
-        result = _apply_post_processing(parsed.model_dump(), text)
-        if normalized_target_role is not None:
-            result["target_role"] = normalized_target_role
-        else:
-            result.pop("target_role", None)
+        result = _apply_post_processing(
+            parsed.model_dump(),
+            text,
+            target_role=normalized_target_role,
+        )
 
         validated_questions, q_error = _validate_interview_questions(
             raw_questions,
@@ -4025,8 +4125,36 @@ async def analyze_resume_with_groq(text: str, target_role: str | None = None) ->
                 q_error,
             )
         result["interview_questions"] = validated_questions
-        return result
-    except Exception as exc:
+        return ResumeAnalysisWithQuestionsOutput.model_validate(result).model_dump()
+    except PiiSecurityError as exc:
+        logger.warning(
+            "groq_diagnostic stage=primary_extraction outcome=rejected groq_called=%s model=%s "
+            "http_status=unavailable exception_class=%s failure_category=%s "
+            "finish_reason=unavailable response_parsed=false",
+            str(diag_state["groq_called"]).lower(),
+            model,
+            _groq_exception_class(exc),
+            _groq_failure_category(exc),
+        )
+        raise
+    except ValueError as exc:
+        logger.warning(
+            "groq_diagnostic stage=primary_extraction outcome=rejected groq_called=%s model=%s "
+            "http_status=unavailable exception_class=%s failure_category=%s "
+            "finish_reason=unavailable response_parsed=false",
+            str(diag_state["groq_called"]).lower(),
+            model,
+            _groq_exception_class(exc),
+            _groq_failure_category(exc),
+        )
+        raise
+    except (
+        APIConnectionError,
+        APIStatusError,
+        APITimeoutError,
+        httpx.HTTPError,
+        _GroqResponseParseError,
+    ) as exc:
         if isinstance(exc, httpx.HTTPStatusError):
             failure_http_status: int | str = exc.response.status_code
         elif isinstance(exc, APIStatusError):
@@ -4049,5 +4177,16 @@ async def analyze_resume_with_groq(text: str, target_role: str | None = None) ->
             _groq_failure_category(exc),
             _safe_finish_reason(failure_finish_reason),
         )
+    except Exception as exc:
+        logger.exception(
+            "groq_diagnostic stage=primary_extraction outcome=error groq_called=%s model=%s "
+            "http_status=unavailable exception_class=%s failure_category=%s "
+            "finish_reason=unavailable response_parsed=false",
+            str(diag_state["groq_called"]).lower(),
+            model,
+            _groq_exception_class(exc),
+            _groq_failure_category(exc),
+        )
+        raise
 
-    return fallback
+    return _build_fallback_response(text, normalized_target_role, pii_values=pii_values)

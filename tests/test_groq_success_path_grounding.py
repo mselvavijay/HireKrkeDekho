@@ -778,7 +778,7 @@ def test_target_role_cannot_validate_unsupported_skills_or_experience():
     payload["skills"]["tools_and_libraries"] = ["Kubernetes"]
     payload["target_role"] = "Kubernetes Engineer"
 
-    result = gre._apply_post_processing(payload, resume)
+    result = gre._apply_post_processing(payload, resume, target_role="Kubernetes Engineer")
 
     assert result["target_role"] == "Kubernetes Engineer"
     assert result["skills"]["tools_and_libraries"] == []

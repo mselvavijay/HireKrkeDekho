@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from services.groq_resume_extractor import (
     MAX_FILE_BYTES,
     MAX_TEXT_CHARS,
+    PiiSecurityError,
     _normalize_target_role,
     analyze_resume_with_groq,
     clean_extracted_text,
@@ -91,6 +92,12 @@ async def upload_resume(
         extraction = await analyze_resume_with_groq(
             cleaned_text,
             target_role=cleaned_target_role,
+        )
+
+    except PiiSecurityError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Resume could not be processed due to privacy protection checks.",
         )
 
     except ValueError as exc:

@@ -172,6 +172,17 @@ def test_experienced_candidate_receives_empty_questions():
     assert validated == []
 
 
+def test_fresher_rejects_duplicate_questions():
+    dup_questions = _make_questions()
+    dup_questions[3]["question"] = dup_questions[1]["question"]
+    validated_dup, err_dup = gre._validate_interview_questions(
+        dup_questions,
+        _make_analysis(category="Fresher"),
+    )
+    assert validated_dup == []
+    assert err_dup == "slot_4_duplicate_question"
+
+
 @pytest.mark.parametrize("category", ["Fresher", "Internship Experienced"])
 def test_fresher_and_internship_experienced_receive_five_questions(category):
     exp = (

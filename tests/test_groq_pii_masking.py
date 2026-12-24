@@ -100,7 +100,7 @@ def _make_fake_async_groq(calls: list[dict]):
     return _FakeAsyncGroq
 
 
-def test_location_redaction_preserves_institution_city_and_avoids_false_block():
+def test_location_redaction_preserves_institution_city_and_blocks_repeated_value():
     text = (
         "SUMMARY\n"
         "Location: Hyderabad\n"
@@ -112,7 +112,8 @@ def test_location_redaction_preserves_institution_city_and_avoids_false_block():
 
     assert "Location: [REDACTED]" in masked
     assert "Example University, Hyderabad" in masked
-    assert not gre._payload_contains_pii({"text": masked}, pii_vals)
+    assert "Hyderabad" in pii_vals
+    assert gre._payload_contains_pii({"text": masked}, pii_vals)
     assert gre._payload_contains_pii({"text": "Location: Hyderabad"}, pii_vals)
 
 
@@ -263,12 +264,15 @@ def test_fail_closed_guard_blocks_unredacted_pii_and_allows_clean_payload(monkey
     calls.clear()
     monkeypatch.setattr(gre, "_mask_pii_before_groq", lambda text: (text, []))
     with caplog.at_level(logging.WARNING, logger=gre.logger.name):
-        blocked_result = asyncio.run(gre.analyze_resume_with_groq(resume))
+        with pytest.raises(gre.PiiSecurityError):
+            asyncio.run(gre.analyze_resume_with_groq(resume))
 
     assert calls == []
-    assert blocked_result["status"] == "valid"
+    assert "outcome=rejected" in caplog.text
     assert "groq_called=false" in caplog.text
     assert "failure_category=pii_block" in caplog.text
+    assert "Example User" not in caplog.text
+    assert "example@example.com" not in caplog.text
 
 
 def test_fail_closed_guard_blocks_post_heading_contact_anchored_name(monkeypatch, caplog):
@@ -296,12 +300,15 @@ def test_fail_closed_guard_blocks_post_heading_contact_anchored_name(monkeypatch
     )
 
     with caplog.at_level(logging.WARNING, logger=gre.logger.name):
-        blocked_result = asyncio.run(gre.analyze_resume_with_groq(resume))
+        with pytest.raises(gre.PiiSecurityError):
+            asyncio.run(gre.analyze_resume_with_groq(resume))
 
     assert calls == []
-    assert blocked_result["status"] == "valid"
+    assert "outcome=rejected" in caplog.text
     assert "groq_called=false" in caplog.text
     assert "failure_category=pii_block" in caplog.text
+    assert "Example User" not in caplog.text
+    assert "example@example.com" not in caplog.text
 
 
 def test_fail_closed_guard_blocks_case_variant_name_before_api_call(monkeypatch, caplog):
@@ -328,12 +335,15 @@ def test_fail_closed_guard_blocks_case_variant_name_before_api_call(monkeypatch,
     )
 
     with caplog.at_level(logging.WARNING, logger=gre.logger.name):
-        blocked_result = asyncio.run(gre.analyze_resume_with_groq(resume))
+        with pytest.raises(gre.PiiSecurityError):
+            asyncio.run(gre.analyze_resume_with_groq(resume))
 
     assert calls == []
-    assert blocked_result["status"] == "valid"
+    assert "outcome=rejected" in caplog.text
     assert "groq_called=false" in caplog.text
     assert "failure_category=pii_block" in caplog.text
+    assert "Example User" not in caplog.text
+    assert "example@example.com" not in caplog.text
 
 
 def test_long_numeric_metrics_preserved_and_phone_numbers_still_redacted():
@@ -364,4 +374,134 @@ def test_long_numeric_metrics_preserved_and_phone_numbers_still_redacted():
 
 def test_long_id_mask_regex_removed():
     assert not hasattr(gre, "_LONG_ID_MASK_RE")
+
+
+def test_labelled_pii_stores_value_without_label_and_detects_unlabelled_repeats():
+    text = (
+        "SUMMARY\n"
+        "DOB: 15/08/2003\n"
+        "PAN: ABCDE1234F\n"
+        "Student ID: STU-9988\n"
+        "Address: 123 Oak Lane, Sector 5\n"
+        "Location: ExampleCity\n"
+    )
+    masked, pii_vals = gre.mask_pii(text)
+
+    assert "15/08/2003" in pii_vals
+    assert "DOB: 15/08/2003" not in pii_vals
+    assert "ABCDE1234F" in pii_vals
+    assert "PAN: ABCDE1234F" not in pii_vals
+    assert "STU-9988" in pii_vals
+    assert "Student ID: STU-9988" not in pii_vals
+    assert "123 Oak Lane, Sector 5" in pii_vals
+    assert "Address: 123 Oak Lane, Sector 5" not in pii_vals
+    assert "ExampleCity" in pii_vals
+    assert "Location: ExampleCity" not in pii_vals
+
+    assert "DOB: PII_ID_" in masked
+    assert "PAN: PII_ID_" in masked
+    assert "Student ID: PII_ID_" in masked
+    assert "Address: PII_ADDRESS_" in masked
+    assert "Location: PII_ADDRESS_" in masked
+
+    assert gre._payload_contains_pii({"text": "Born on 15/08/2003"}, pii_vals)
+    assert gre._payload_contains_pii({"text": "ID ABCDE1234F"}, pii_vals)
+    assert gre._payload_contains_pii({"text": "Code STU-9988"}, pii_vals)
+    assert gre._payload_contains_pii({"text": "Lives at 123 Oak Lane, Sector 5"}, pii_vals)
+    assert gre._payload_contains_pii({"text": "Based in ExampleCity"}, pii_vals)
+
+
+def test_mask_pii_and_before_groq_consistency_for_emails_urls_handles_and_placeholders(monkeypatch):
+    text = (
+        "SUMMARY\n"
+        "Reach me at dev.user@example.org or www.example-portfolio.dev/work\n"
+        "LinkedIn: https://linkedin.com/in/example-dev\n"
+        "GitHub: github.com/example-dev\n"
+        "LinkedIn: @example_handle\n"
+        "GitHub: @gh_handle\n"
+        "DOB: 15/08/2003\n"
+        "Born on 15/08/2003\n\n"
+        "EDUCATION\n"
+        "B.Tech CSE, Example University, 2027\n\n"
+        "SKILLS\n"
+        "Python, FastAPI\n"
+    )
+    masked, pii_vals = gre.mask_pii(text)
+    groq_masked, _ = gre._mask_pii_before_groq(text)
+
+    assert "dev.user@example.org" in pii_vals
+    assert "www.example-portfolio.dev/work" in pii_vals
+    assert "https://linkedin.com/in/example-dev" in pii_vals
+    assert "github.com/example-dev" in pii_vals
+    assert "@example_handle" in pii_vals
+    assert "@gh_handle" in pii_vals
+    assert "15/08/2003" in pii_vals
+
+    # Generated placeholders must never be recorded as PII values.
+    assert not any(gre._PII_PLACEHOLDER_RE.fullmatch(val) for val in pii_vals)
+    assert "PII_URL_" not in pii_vals
+
+    # Masked text sent to Groq still contains the unlabelled repeat "15/08/2003",
+    # so _payload_contains_pii() catches it and blocks the request.
+    assert gre._payload_contains_pii({"text": groq_masked}, pii_vals)
+    assert gre._payload_contains_pii({"text": masked}, pii_vals)
+
+    clean_text = "\n".join(line for line in text.splitlines() if line != "Born on 15/08/2003")
+    clean_masked, clean_pii = gre.mask_pii(clean_text)
+    clean_groq_masked, _ = gre._mask_pii_before_groq(clean_text)
+    assert not gre._payload_contains_pii({"text": clean_groq_masked}, clean_pii)
+    assert not gre._payload_contains_pii({"text": clean_masked}, clean_pii)
+
+    # Any unmasked detected value in an outgoing payload is blocked with PiiSecurityError.
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq(calls))
+    monkeypatch.setattr(
+        gre,
+        "_mask_pii_before_groq",
+        lambda raw: ("SUMMARY\nGitHub: github.com/example-dev\n", []),
+    )
+    with pytest.raises(gre.PiiSecurityError):
+        asyncio.run(gre.analyze_resume_with_groq(text))
+    assert calls == []
+
+
+def test_location_in_institution_system_prompt_word_and_target_role_do_not_false_block(monkeypatch):
+    resume = (
+        "SUMMARY\n"
+        "Location: Hyderabad\n"
+        "Student ID: slot\n\n"
+        "EDUCATION\n"
+        "B.Tech CSE, Example University, Hyderabad, 2027\n\n"
+        "SKILLS\n"
+        "Python, FastAPI\n\n"
+        "PROJECTS\n"
+        "ReviewLens AI\n"
+        "Built with Python and FastAPI.\n"
+    )
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq(calls))
+
+    result = asyncio.run(
+        gre.analyze_resume_with_groq(resume, target_role="Hyderabad Backend Engineer")
+    )
+
+    assert len(calls) == 1
+    assert result["status"] == "valid"
+    assert result["target_role"] == "Hyderabad Backend Engineer"
+    assert result["projects"][0]["name"] == "ReviewLens AI"
+
+    # Genuinely unmasked location or ID on a non-institution line must still raise PiiSecurityError.
+    calls.clear()
+    monkeypatch.setattr(
+        gre,
+        "_mask_pii_before_groq",
+        lambda raw: ("SUMMARY\nLocation: Hyderabad\nEDUCATION\nB.Tech CSE\n", []),
+    )
+    with pytest.raises(gre.PiiSecurityError):
+        asyncio.run(gre.analyze_resume_with_groq(resume))
+    assert calls == []
 

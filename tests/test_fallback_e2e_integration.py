@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -282,7 +283,10 @@ def test_fallback_wholly_redacted_company_and_role_become_none():
     assert processed["candidate_category"] == "Fresher"
 
 
-def test_fallback_returned_on_pii_block_is_sanitized(monkeypatch):
+def test_fallback_on_api_error_is_sanitized_and_pii_block_raises_422(monkeypatch, caplog):
+    from fastapi.testclient import TestClient
+    from app import app
+
     future_year = datetime.now().year + 1
     resume = (
         "Example User\n"
@@ -301,16 +305,50 @@ def test_fallback_returned_on_pii_block_is_sanitized(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
     monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
     monkeypatch.setattr(gre, "AsyncGroq", _make_429_async_groq(calls))
-    monkeypatch.setattr(gre, "_mask_pii_before_groq", lambda text: (text, []))
 
+    # 1. Recoverable 429 API error returns sanitized fallback.
     result = asyncio.run(gre.analyze_resume_with_groq(resume))
-
-    assert calls == []
+    assert len(calls) == 1
     blob = json.dumps(result, ensure_ascii=False)
     for sensitive in ("Example User", "example@example.com", "+91 98765 43210", "15/08/2003"):
         assert sensitive not in blob
     assert result["projects"][0]["name"] == "ReviewLens AI"
     assert any("Codeverse Hackathon" in item for item in result["achievements"])
+
+    # 2. PII security violation blocks Groq and returns HTTP 422 without exposing PII.
+    calls.clear()
+    monkeypatch.setattr(gre, "_mask_pii_before_groq", lambda text: (text, []))
+    client = TestClient(app)
+    with caplog.at_level(logging.WARNING, logger=gre.logger.name):
+        res_422 = client.post(
+            "/interview/upload-resume",
+            files={"file": ("resume.txt", resume.encode("utf-8"), "text/plain")},
+        )
+    assert res_422.status_code == 422
+    assert calls == []
+    for sensitive in ("Example User", "example@example.com", "+91 98765 43210", "15/08/2003"):
+        assert sensitive not in res_422.text
+        assert sensitive not in caplog.text
+
+    # 3. Empty text after privacy filtering returns HTTP 422.
+    monkeypatch.setattr(gre, "_mask_pii_before_groq", lambda text: ("", ["header/contact block"]))
+    res_empty = client.post(
+        "/interview/upload-resume",
+        files={"file": ("resume.txt", resume.encode("utf-8"), "text/plain")},
+    )
+    assert res_empty.status_code == 422
+    assert calls == []
+
+    # 4. Unexpected programming error returns HTTP 502 with generic detail.
+    monkeypatch.undo()
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setattr(gre, "_mask_pii_before_groq", lambda text: (_ for _ in ()).throw(RuntimeError("internal bug")))
+    res_502 = client.post(
+        "/interview/upload-resume",
+        files={"file": ("resume.txt", resume.encode("utf-8"), "text/plain")},
+    )
+    assert res_502.status_code == 502
+    assert res_502.json()["detail"] == "Resume extraction failed. Please try again."
 
 
 def test_sanitize_fallback_entity_preserves_ordinary_label_words():

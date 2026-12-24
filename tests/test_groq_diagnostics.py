@@ -92,6 +92,12 @@ def test_groq_failure_category_mapping():
     )
     assert (
         gre._groq_failure_category(
+            gre.PiiSecurityError("Resume could not be processed due to privacy protection checks.")
+        )
+        == "pii_block"
+    )
+    assert (
+        gre._groq_failure_category(
             ValueError("groq request blocked: unmasked PII detected in outgoing payload")
         )
         == "pii_block"
@@ -125,7 +131,11 @@ def test_location_label_does_not_trigger_pii_block(monkeypatch, caplog):
     calls: list[dict] = []
     monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
     monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
-    monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq(RuntimeError("unused"), calls))
+    monkeypatch.setattr(
+        gre,
+        "AsyncGroq",
+        _make_fake_async_groq(groq.APIConnectionError(request=_DUMMY_REQUEST), calls),
+    )
 
     resume_with_body_location = SYNTHETIC_RESUME + "\nLocation: ExampleCity\n"
     with caplog.at_level(logging.WARNING, logger=gre.logger.name):
@@ -136,11 +146,11 @@ def test_location_label_does_not_trigger_pii_block(monkeypatch, caplog):
     assert len(calls) == 1
     assert "groq_called=true" in caplog.text
     assert "model=openai/gpt-oss-120b" in caplog.text
-    assert "failure_category=unexpected_error" in caplog.text
+    assert "failure_category=api_error" in caplog.text
     assert "failure_category=pii_block" not in caplog.text
 
 
-def test_empty_after_pii_mask_logs_diagnostic_before_api_call(monkeypatch, caplog):
+def test_empty_after_pii_mask_logs_diagnostic_and_rejects_before_api_call(monkeypatch, caplog):
     calls: list[dict] = []
     monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
     monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
@@ -148,10 +158,11 @@ def test_empty_after_pii_mask_logs_diagnostic_before_api_call(monkeypatch, caplo
     monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq(RuntimeError("unused"), calls))
 
     with caplog.at_level(logging.WARNING, logger=gre.logger.name):
-        result = asyncio.run(gre.analyze_resume_with_groq(SYNTHETIC_RESUME))
+        with pytest.raises(ValueError, match="no usable resume text"):
+            asyncio.run(gre.analyze_resume_with_groq(SYNTHETIC_RESUME))
 
-    assert result["status"] == "valid"
     assert calls == []
+    assert "outcome=rejected" in caplog.text
     assert "groq_called=false" in caplog.text
     assert "model=openai/gpt-oss-120b" in caplog.text
     assert "failure_category=empty_after_pii_mask" in caplog.text
@@ -194,12 +205,6 @@ def test_empty_after_pii_mask_logs_diagnostic_before_api_call(monkeypatch, caplo
             "unavailable",
             "stop",
         ),
-        (
-            RuntimeError("unexpected failure"),
-            "unexpected_error",
-            "unavailable",
-            "unavailable",
-        ),
     ],
 )
 def test_api_stage_failures_set_groq_called_true_and_log_category(
@@ -226,6 +231,22 @@ def test_api_stage_failures_set_groq_called_true_and_log_category(
     assert f"http_status={expected_status}" in caplog.text
     assert f"failure_category={expected_category}" in caplog.text
     assert f"finish_reason={expected_finish}" in caplog.text
+
+
+def test_unexpected_programming_error_logs_exception_and_reraises(monkeypatch, caplog):
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq(RuntimeError("unexpected failure"), calls))
+
+    with caplog.at_level(logging.ERROR, logger=gre.logger.name):
+        with pytest.raises(RuntimeError, match="unexpected failure"):
+            asyncio.run(gre.analyze_resume_with_groq(SYNTHETIC_RESUME))
+
+    assert len(calls) == 1
+    assert "outcome=error" in caplog.text
+    assert "groq_called=true" in caplog.text
+    assert "failure_category=unexpected_error" in caplog.text
 
 
 def test_call_groq_single_uses_max_completion_tokens_8192_without_max_tokens(monkeypatch):

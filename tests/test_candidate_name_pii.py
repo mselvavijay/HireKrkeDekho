@@ -253,7 +253,7 @@ def test_name_beside_dob_and_id_labels_is_detected_without_treating_label_as_nam
     masked, _ = gre._mask_pii_before_groq(text)
 
     assert "Example User" in pii_vals
-    assert secret_val not in pii_vals
+    assert secret_val in pii_vals
     assert "Example User" not in masked
     assert "Awarded to [REDACTED] at Codeverse Hackathon." in masked
     assert not gre._payload_contains_pii({"text": masked}, pii_vals)
