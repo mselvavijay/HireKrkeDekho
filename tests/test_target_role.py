@@ -110,12 +110,6 @@ def _base_groq_payload(*, target_role=None, experience=None):
         "resume_analysis": resume_analysis,
         "interview_questions": [
             {
-                "slot": 1,
-                "category": "Warm-up",
-                "question": "Please introduce yourself briefly.",
-                "evaluation_focus": "Communication clarity.",
-            },
-            {
                 "slot": 2,
                 "category": "Core Competence",
                 "question": "How do you structure a REST API in FastAPI?",
@@ -320,7 +314,9 @@ def test_fallback_explicit_target_role_overrides_resume_role(monkeypatch):
     body = res.json()
     assert "target_role" in body
     assert body["target_role"] == "ML Engineer"
-    assert body["interview_questions"] == []
+    assert len(body["interview_questions"]) == 5
+    assert body["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+    assert body["interview_questions"][4]["question"] == gre.FALLBACK_Q5_ROLE_FIT_TEXT
 
 
 def test_fallback_empty_target_role_without_resume_role_returns_null(monkeypatch):
@@ -337,7 +333,9 @@ def test_fallback_empty_target_role_without_resume_role_returns_null(monkeypatch
     body = res.json()
     assert "target_role" in body
     assert body["target_role"] is None
-    assert body["interview_questions"] == []
+    assert len(body["interview_questions"]) == 5
+    assert body["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+    assert body["interview_questions"][4]["question"] in gre.FALLBACK_Q5_SITUATIONAL_BANK
 
 
 def test_fallback_empty_target_role_ignores_resume_job_title_returns_null(monkeypatch):
@@ -353,7 +351,9 @@ def test_fallback_empty_target_role_ignores_resume_job_title_returns_null(monkey
     body = res.json()
     assert "target_role" in body
     assert body["target_role"] is None
-    assert body["interview_questions"] == []
+    assert len(body["interview_questions"]) == 5
+    assert body["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+    assert body["interview_questions"][4]["question"] in gre.FALLBACK_Q5_SITUATIONAL_BANK
 
 
 def test_single_groq_http_attempt_no_retries_and_lazy_fallback(monkeypatch):
@@ -452,4 +452,6 @@ def test_failed_and_invalid_groq_responses_make_only_one_http_attempt(monkeypatc
         assert len(create_calls) == 1
         body = res.json()
         assert body["target_role"] == "Backend Engineer"
-        assert body["interview_questions"] == []
+        assert len(body["interview_questions"]) == 5
+        assert body["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+        assert body["interview_questions"][4]["question"] == gre.FALLBACK_Q5_ROLE_FIT_TEXT

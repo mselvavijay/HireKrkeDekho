@@ -161,6 +161,13 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         let selectedTargetRole = '';
         let isResumeUploading = false;
 
+        window.addEventListener('hkd:resume-state-reset', () => {
+            selectedResumeFile = null;
+            stagedResumeFile = null;
+            lastExtractedFile = null;
+            selectedTargetRole = '';
+        });
+
         function setTextField(elId, value, fallback = 'Not specified') {
             const el = document.getElementById(elId);
             if (!el) return;
@@ -664,12 +671,40 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 startMockInterviewBtn.classList.add('is-loading');
                 startMockInterviewBtn.textContent = 'Analyzing...';
                 setResumeStatus('Analyzing resume...', null);
-                const form = new FormData();
-                form.append('file', file);
-                if (nextTargetRole) {
-                    form.append('target_role', nextTargetRole);
-                }
                 try {
+                    const cacheApi = window.ResumeCache;
+                    const fileHash = cacheApi && typeof cacheApi.hashFile === 'function'
+                        ? await cacheApi.hashFile(file)
+                        : null;
+                    const cachedData = fileHash && cacheApi && typeof cacheApi.getCachedExtraction === 'function'
+                        ? await cacheApi.getCachedExtraction({
+                            userId: currentUserId,
+                            fileHash,
+                            targetRole: nextTargetRole
+                        })
+                        : null;
+
+                    if (cachedData && typeof cachedData === 'object' && typeof cachedData.status === 'string') {
+                        const cachedStatus = cachedData.status.trim().toLowerCase();
+                        lastExtractedFile = file;
+                        selectedTargetRole = nextTargetRole;
+                        if (cachedStatus === 'needs_review') {
+                            setResumeStatus('Resume analyzed (needs review).', 'success');
+                        } else {
+                            setResumeStatus('Resume analyzed successfully.', 'success');
+                        }
+                        renderResumeAnalysis(cachedData);
+                        if (cachedStatus !== 'invalid' && window.InterviewTTS && typeof window.InterviewTTS.speakQuestions === 'function') {
+                            window.InterviewTTS.speakQuestions(cachedData.interview_questions);
+                        }
+                        return;
+                    }
+
+                    const form = new FormData();
+                    form.append('file', file);
+                    if (nextTargetRole) {
+                        form.append('target_role', nextTargetRole);
+                    }
                     const res = await fetch('/interview/upload-resume', {
                         method: 'POST',
                         body: form
@@ -693,6 +728,15 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                             lastExtractedFile = file;
                             selectedTargetRole = nextTargetRole;
                             setResumeStatus('Resume analyzed successfully.', 'success');
+                        }
+
+                        if (fileHash && statusVal !== 'invalid' && cacheApi && typeof cacheApi.setCachedExtraction === 'function') {
+                            await cacheApi.setCachedExtraction({
+                                userId: currentUserId,
+                                fileHash,
+                                targetRole: nextTargetRole,
+                                response: data
+                            });
                         }
 
                         renderResumeAnalysis(data);
@@ -848,9 +892,43 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             }
         }
 
+        function resetMockInterviewState() {
+            if (window.InterviewTTS && typeof window.InterviewTTS.stop === 'function') {
+                window.InterviewTTS.stop();
+            }
+            const panel = document.getElementById('resume_analysis_panel');
+            if (panel) panel.hidden = true;
+            const statusEl = document.getElementById('resume_status');
+            if (statusEl) {
+                statusEl.textContent = '';
+                statusEl.className = 'resume-status';
+            }
+            const qListEl = document.getElementById('resume_interview_questions_list');
+            if (qListEl) {
+                qListEl.textContent = '';
+                qListEl.hidden = true;
+            }
+            const qEmptyEl = document.getElementById('resume_interview_questions_empty');
+            if (qEmptyEl) qEmptyEl.hidden = true;
+            const startControls = document.getElementById('mock_interview_start_controls');
+            if (startControls) startControls.hidden = true;
+            const resumeInputEl = document.getElementById('resume_file_input');
+            if (resumeInputEl) resumeInputEl.value = '';
+            const filenameEl = document.getElementById('resume_filename');
+            if (filenameEl) filenameEl.textContent = 'No file selected';
+            window.dispatchEvent(new CustomEvent('hkd:resume-state-reset'));
+        }
+
         function onUserAuthenticated(user, checkFirstTime = false) {
+            const previousUserId = currentUserId;
             currentUserId = user.id;
             currentUserData = user;
+            if (previousUserId !== user.id) {
+                resetMockInterviewState();
+                if (previousUserId && window.ResumeCache && typeof window.ResumeCache.clearUserCache === 'function') {
+                    window.ResumeCache.clearUserCache(previousUserId);
+                }
+            }
 
             localStorage.setItem('career_bot_user_id', user.id);
             if (user.access_token) {
@@ -952,9 +1030,14 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         }
 
         function signOutUser() {
+            const previousUserId = currentUserId;
             currentUserId = null;
             currentUserToken = null;
             currentUserData = null;
+            resetMockInterviewState();
+            if (window.ResumeCache && typeof window.ResumeCache.clearUserCache === 'function') {
+                window.ResumeCache.clearUserCache(previousUserId || 'anonymous');
+            }
             localStorage.removeItem('career_bot_user_id');
             localStorage.removeItem('career_bot_token');
             localStorage.removeItem('career_bot_user_name');

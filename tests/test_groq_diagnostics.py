@@ -274,12 +274,6 @@ def test_call_groq_single_uses_max_completion_tokens_8192_without_max_tokens(mon
             },
             "interview_questions": [
                 {
-                    "slot": 1,
-                    "category": "Warm-up",
-                    "question": "Tell me about your background and the kind of backend work you want to pursue.",
-                    "evaluation_focus": "Background and career direction.",
-                },
-                {
                     "slot": 2,
                     "category": "Core Competence",
                     "question": "Explain how you structure a REST API using Python and FastAPI.",
@@ -358,7 +352,10 @@ def test_http_413_logs_request_sizes_and_sanitized_provider_error_and_falls_back
 
     assert len(calls) == 1
     assert result["status"] == "valid"
-    assert result["interview_questions"] == []
+    assert len(result["interview_questions"]) == 5
+    assert result["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+    assert result["interview_questions"][1]["question"] == gre.FALLBACK_Q2_PROJECT_TEXT
+    assert result["interview_questions"][2]["question"] == gre.FALLBACK_Q3_CONTRIBUTION_TEXT
 
     diag_logs = [rec.getMessage() for rec in caplog.records if "groq_diagnostic" in rec.getMessage()]
     assert len(diag_logs) == 2

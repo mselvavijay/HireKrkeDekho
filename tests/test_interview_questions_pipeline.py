@@ -12,12 +12,6 @@ from services import groq_resume_extractor as gre
 def _make_questions(overrides: dict[int, dict] | None = None) -> list[dict]:
     defaults = [
         {
-            "slot": 1,
-            "category": gre.INTERVIEW_QUESTION_CATEGORIES[0],
-            "question": "Tell me about your background and the projects you want to build next.",
-            "evaluation_focus": "Background clarity and career direction.",
-        },
-        {
             "slot": 2,
             "category": gre.INTERVIEW_QUESTION_CATEGORIES[1],
             "question": "How have you applied Python and FastAPI to build APIs?",
@@ -44,7 +38,7 @@ def _make_questions(overrides: dict[int, dict] | None = None) -> list[dict]:
     ]
     if overrides:
         for slot, patch in overrides.items():
-            defaults[slot - 1].update(patch)
+            defaults[slot - 2].update(patch)
     return defaults
 
 
@@ -117,22 +111,22 @@ def _make_fake_async_groq(content: str | None, calls: list[dict], finish_reason:
 # --- A. Question structure and progression ---
 
 
-def test_five_valid_questions_accepted_in_exact_order():
+def test_four_valid_groq_questions_accepted_in_exact_order():
     questions = _make_questions()
     validated, err = gre._validate_interview_questions(questions, _make_analysis(category="Fresher"))
 
     assert err is None
-    assert len(validated) == 5
-    assert [q["slot"] for q in validated] == [1, 2, 3, 4, 5]
-    assert tuple(q["category"] for q in validated) == gre.INTERVIEW_QUESTION_CATEGORIES
+    assert len(validated) == 4
+    assert [q["slot"] for q in validated] == [2, 3, 4, 5]
+    assert tuple(q["category"] for q in validated) == gre.GROQ_INTERVIEW_QUESTION_CATEGORIES
 
 
 @pytest.mark.parametrize(
     "bad_questions,expected_reason",
     [
-        (_make_questions()[:-1], "expected_5_got_4"),
+        (_make_questions()[:-1], "expected_4_got_3"),
         (_make_questions({2: {"slot": 3}}), "slot_2_order_mismatch"),
-        (_make_questions({1: {"slot": True}}), "slot_1_invalid_slot_type"),
+        (_make_questions({2: {"slot": True}}), "slot_2_invalid_slot_type"),
         (_make_questions({2: {"category": "Warm-up"}}), "slot_2_category_mismatch"),
         (_make_questions({3: {"question": "   "}}), "slot_3_empty_question"),
         (_make_questions({4: {"evaluation_focus": ""}}), "slot_4_empty_evaluation_focus"),
@@ -178,7 +172,7 @@ def test_experienced_candidate_up_to_72_months_receives_five_questions(duration)
     validated, err = gre._validate_interview_questions(_make_questions(), analysis)
 
     assert err is None
-    assert len(validated) == 5
+    assert len(validated) == 4
 
 
 @pytest.mark.parametrize(
@@ -214,7 +208,7 @@ def test_experienced_candidate_over_72_months_or_unreliable_duration_receives_em
 
 def test_fresher_rejects_duplicate_questions():
     dup_questions = _make_questions()
-    dup_questions[3]["question"] = dup_questions[1]["question"]
+    dup_questions[2]["question"] = dup_questions[0]["question"]
     validated_dup, err_dup = gre._validate_interview_questions(
         dup_questions,
         _make_analysis(category="Fresher"),
@@ -245,7 +239,7 @@ def test_fresher_and_internship_experienced_receive_five_questions(category):
     )
 
     assert err is None
-    assert len(validated) == 5
+    assert len(validated) == 4
 
 
 def test_eligibility_uses_final_post_processed_category(monkeypatch):
@@ -294,6 +288,8 @@ def test_eligibility_uses_final_post_processed_category(monkeypatch):
     assert result["experience"][0]["needs_review"] is True
     assert result["candidate_category"] == "Fresher"
     assert len(result["interview_questions"]) == 5
+    assert result["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+    assert [q["slot"] for q in result["interview_questions"]] == [1, 2, 3, 4, 5]
 
 
 # --- C. Employment evidence safeguards ---
@@ -334,7 +330,7 @@ def test_internship_experienced_allows_verified_internship_and_rejects_full_time
     allowed_q = _make_questions({3: {"question": "Tell me about your internship deliverables at Example Studio."}})
     validated, err = gre._validate_interview_questions(allowed_q, analysis)
     assert err is None
-    assert len(validated) == 5
+    assert len(validated) == 4
 
     rejected_q = _make_questions({3: {"question": "What did you do in your previous job?"}})
     validated_ft, err_ft = gre._validate_interview_questions(rejected_q, analysis)
@@ -429,7 +425,7 @@ def test_grounded_project_and_verified_experience_metrics_and_percent_normalizat
     validated, err = gre._validate_interview_questions(questions, analysis)
 
     assert err is None
-    assert len(validated) == 5
+    assert len(validated) == 4
 
 
 def test_coursework_cgpa_and_unrelated_numbers_do_not_validate_performance_metrics():
@@ -499,7 +495,7 @@ def test_hypothetical_questions_are_preserved(hypothetical_question):
     validated, err = gre._validate_interview_questions(questions, _make_analysis(category="Fresher"))
 
     assert err is None
-    assert len(validated) == 5
+    assert len(validated) == 4
 
 
 def test_clause_splitter_preserves_decimals_and_thousands_separators():
@@ -553,9 +549,14 @@ def test_invalid_questions_preserve_valid_groq_extraction(monkeypatch, caplog):
     assert result["graduation_year"] == 2027
     assert result["projects"][0]["name"] == "ReviewLens AI"
     assert result["achievements"] == ["Groq-only extraction marker"]
-    assert result["interview_questions"] == []
+    assert len(result["interview_questions"]) == 5
+    assert result["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+    assert result["interview_questions"][1]["question"] == gre.FALLBACK_Q2_PROJECT_TEXT
+    assert result["interview_questions"][2]["question"] == gre.FALLBACK_Q3_CONTRIBUTION_TEXT
+    assert result["interview_questions"][3]["question"] in gre.FALLBACK_Q4_BEHAVIOURAL_BANK
+    assert result["interview_questions"][4]["question"] in gre.FALLBACK_Q5_SITUATIONAL_BANK
     assert "stage=interview_questions outcome=dropped" in caplog.text
-    assert "expected_5_got_4" in caplog.text
+    assert "expected_4_got_3" in caplog.text
     assert "outcome=fallback" not in caplog.text
     assert "failure_category=" not in caplog.text
 
@@ -595,7 +596,66 @@ def test_successful_combined_response_makes_single_call_and_flattens_output(monk
     assert len(calls) == 1
     assert "resume_analysis" not in result
     assert result["status"] == "valid"
+    assert result["question_generation_source"] == "groq"
     assert len(result["interview_questions"]) == 5
+    assert result["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+    assert [q["slot"] for q in result["interview_questions"]] == [1, 2, 3, 4, 5]
+    assert result["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+    assert [q["slot"] for q in result["interview_questions"]] == [1, 2, 3, 4, 5]
+    assert result["interview_questions"][1:] == _make_questions()
+    sent_system_prompt = calls[0]["messages"][0]["content"]
+    sent_user_prompt = calls[0]["messages"][1]["content"]
+    assert gre.FIXED_INTRO_QUESTION_TEXT not in sent_system_prompt
+    assert gre.FIXED_INTRO_QUESTION_TEXT not in sent_user_prompt
+    assert "four interview questions" in sent_user_prompt
+    q_items_schema = calls[0]["response_format"]["json_schema"]["schema"]["properties"]["interview_questions"]["items"]
+    assert "anyOf" not in q_items_schema
+    assert q_items_schema["type"] == "object"
+    assert q_items_schema["additionalProperties"] is False
+    assert q_items_schema["required"] == ["slot", "category", "question", "evaluation_focus"]
+    assert q_items_schema["properties"]["slot"]["enum"] == [2, 3, 4, 5]
+    assert q_items_schema["properties"]["category"]["enum"] == list(gre.GROQ_INTERVIEW_QUESTION_CATEGORIES)
+    assert 'slot 5 = "Role Fit & Bar-Raiser"' in sent_system_prompt
+    assert "never paraphrase or alter category names" in sent_system_prompt
+
+
+def test_per_slot_schema_and_validator_enforce_exact_slot_category_pairs():
+    q_items_schema = gre.COMBINED_RESUME_SCHEMA["properties"]["interview_questions"]["items"]
+    assert "anyOf" not in q_items_schema
+    assert q_items_schema["properties"]["slot"] == {"type": "integer", "enum": [2, 3, 4, 5]}
+    assert q_items_schema["properties"]["category"] == {
+        "type": "string",
+        "enum": [
+            "Core Competence",
+            "Applied Proof",
+            "Critical Thinking / Problem Solving",
+            "Role Fit & Bar-Raiser",
+        ],
+    }
+
+    # All four valid combinations are accepted
+    validated, err = gre._validate_interview_questions(
+        _make_questions(),
+        _make_analysis(category="Fresher"),
+    )
+    assert err is None
+    assert len(validated) == 4
+
+    # Incorrect slot/category combinations and paraphrased categories are rejected
+    for slot, bad_category in (
+        (2, "Applied Proof"),
+        (3, "Core Competence"),
+        (4, "Role Fit & Bar-Raiser"),
+        (5, "Role Fit and Bar-Raiser"),
+        (5, "Behavioral / Role Fit"),
+    ):
+        bad_qs = _make_questions({slot: {"category": bad_category}})
+        rejected, reason = gre._validate_interview_questions(
+            bad_qs,
+            _make_analysis(category="Fresher"),
+        )
+        assert rejected == []
+        assert reason in {f"slot_{slot}_category_mismatch", f"slot_{slot}_schema_invalid"}
 
 
 def test_missing_resume_analysis_falls_back_with_empty_questions(monkeypatch, caplog):
@@ -622,7 +682,13 @@ def test_missing_resume_analysis_falls_back_with_empty_questions(monkeypatch, ca
 
     assert len(calls) == 1
     assert result["status"] == "valid"
-    assert result["interview_questions"] == []
+    assert result["question_generation_source"] == "fallback"
+    assert len(result["interview_questions"]) == 5
+    assert result["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+    assert result["interview_questions"][1]["question"] == gre.FALLBACK_Q2_PROJECT_TEXT
+    assert result["interview_questions"][2]["question"] == gre.FALLBACK_Q3_CONTRIBUTION_TEXT
+    assert result["interview_questions"][3]["question"] in gre.FALLBACK_Q4_BEHAVIOURAL_BANK
+    assert result["interview_questions"][4]["question"] in gre.FALLBACK_Q5_SITUATIONAL_BANK
     assert "outcome=fallback" in caplog.text
 
 
@@ -667,7 +733,7 @@ def test_q5_preserves_hypothetical_incident_question():
     )
 
     assert err is None
-    assert len(validated) == 5
+    assert len(validated) == 4
 
 
 def test_q5_accepts_past_incident_when_project_documents_debugging():
@@ -686,10 +752,10 @@ def test_q5_accepts_past_incident_when_project_documents_debugging():
     )
 
     assert err is None
-    assert len(validated) == 5
+    assert len(validated) == 4
 
 
-@pytest.mark.parametrize("slot", [1, 2, 3, 4])
+@pytest.mark.parametrize("slot", [2, 3, 4])
 def test_incident_safeguard_applies_only_to_slot_5(slot):
     questions = _make_questions(
         {slot: {"question": "Think about a challenging bug you encountered. How did you fix it?"}}
@@ -701,7 +767,7 @@ def test_incident_safeguard_applies_only_to_slot_5(slot):
     )
 
     assert err is None
-    assert len(validated) == 5
+    assert len(validated) == 4
 
 
 def test_q5_incident_rejection_preserves_valid_groq_extraction(monkeypatch, caplog):
@@ -736,7 +802,12 @@ def test_q5_incident_rejection_preserves_valid_groq_extraction(monkeypatch, capl
 
     assert len(calls) == 1
     assert result["achievements"] == ["Groq-only extraction marker"]
-    assert result["interview_questions"] == []
+    assert len(result["interview_questions"]) == 5
+    assert result["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+    assert result["interview_questions"][1]["question"] == gre.FALLBACK_Q2_PROJECT_TEXT
+    assert result["interview_questions"][2]["question"] == gre.FALLBACK_Q3_CONTRIBUTION_TEXT
+    assert result["interview_questions"][3]["question"] in gre.FALLBACK_Q4_BEHAVIOURAL_BANK
+    assert result["interview_questions"][4]["question"] in gre.FALLBACK_Q5_SITUATIONAL_BANK
     assert "slot_5_unsupported_incident_reference" in caplog.text
     assert "outcome=fallback" not in caplog.text
 
@@ -838,6 +909,8 @@ def test_experienced_candidate_end_to_end_single_groq_call(monkeypatch):
     assert result["candidate_category"] == "Experienced"
     assert result["target_role"] == "Backend Engineer"
     assert len(result["interview_questions"]) == 5
+    assert result["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+    assert [q["slot"] for q in result["interview_questions"]] == [1, 2, 3, 4, 5]
 
 
 @pytest.mark.parametrize("bad_duration", [None, "", "Recently"])
@@ -894,7 +967,7 @@ def test_experienced_candidate_overlapping_four_year_records_is_eligible():
     validated, err = gre._validate_interview_questions(_make_questions(), analysis)
 
     assert err is None
-    assert len(validated) == 5
+    assert len(validated) == 4
 
 
 def test_experienced_candidate_non_overlapping_four_year_records_is_ineligible():
@@ -959,7 +1032,7 @@ def test_experienced_candidate_eligibility_ignores_needs_review_and_internship_r
     validated, err = gre._validate_interview_questions(_make_questions(), analysis)
 
     assert err is None
-    assert len(validated) == 5
+    assert len(validated) == 4
 
 
 def test_experienced_candidate_over_72_months_end_to_end_single_groq_call(monkeypatch):
@@ -1006,4 +1079,68 @@ def test_experienced_candidate_over_72_months_end_to_end_single_groq_call(monkey
     assert result["candidate_category"] == "Experienced"
     assert result["target_role"] == "Backend Engineer"
     assert result["experience"][0]["company"] == "Verified Corp"
-    assert result["interview_questions"] == []
+    assert result["interview_questions"] == [gre.FIXED_INTRO_QUESTION]
+
+
+def test_five_question_fallback_behaviour_and_banks(monkeypatch):
+    # Direct builder tests: slots, categories, Q1-Q3 fixed, Q4 bank independent of target_role,
+    # Q5 conditional on target_role, Q4 != Q5.
+    with_role = gre.build_fallback_interview_questions("Backend Engineer")
+    assert len(with_role) == 5
+    assert [q["slot"] for q in with_role] == [1, 2, 3, 4, 5]
+    assert tuple(q["category"] for q in with_role) == gre.INTERVIEW_QUESTION_CATEGORIES
+    assert with_role[0] == gre.FIXED_INTRO_QUESTION
+    assert with_role[1]["question"] == "Could you walk me through one of your strongest projects?"
+    assert with_role[2]["question"] == "What was your specific role and contribution to the project you just described?"
+    assert with_role[3]["question"] in gre.FALLBACK_Q4_BEHAVIOURAL_BANK
+    assert with_role[4]["question"] == "Why are you interested in this role, and what makes you a good fit for it?"
+    assert all(isinstance(q["evaluation_focus"], str) and q["evaluation_focus"].strip() for q in with_role)
+
+    for empty_role in (None, "", "   "):
+        without_role = gre.build_fallback_interview_questions(empty_role)
+        assert len(without_role) == 5
+        assert [q["slot"] for q in without_role] == [1, 2, 3, 4, 5]
+        assert tuple(q["category"] for q in without_role) == gre.INTERVIEW_QUESTION_CATEGORIES
+        assert without_role[0] == gre.FIXED_INTRO_QUESTION
+        assert without_role[1]["question"] == gre.FALLBACK_Q2_PROJECT_TEXT
+        assert without_role[2]["question"] == gre.FALLBACK_Q3_CONTRIBUTION_TEXT
+        assert without_role[3]["question"] in gre.FALLBACK_Q4_BEHAVIOURAL_BANK
+        assert without_role[4]["question"] in gre.FALLBACK_Q5_SITUATIONAL_BANK
+        assert without_role[3]["question"] != without_role[4]["question"]
+
+    # Q4 and Q5 never duplicate even if random.choice returns a colliding value
+    orig_choice = gre.random.choice
+    monkeypatch.setattr(
+        gre.random,
+        "choice",
+        lambda seq: seq[0],
+    )
+    deduped = gre.build_fallback_interview_questions(None)
+    assert deduped[3]["question"] != deduped[4]["question"]
+    monkeypatch.setattr(gre.random, "choice", orig_choice)
+
+    # Missing GROQ_API_KEY triggers 5-question fallback without calling Groq
+    resume = (
+        "EDUCATION\nB.Tech CSE, Example University, 2027\n\n"
+        "SKILLS\nPython, FastAPI\n\n"
+        "PROJECTS\nReviewLens AI\nBuilt with Python and FastAPI.\n"
+    )
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq("{}", calls))
+    missing_key_res = asyncio.run(gre.analyze_resume_with_groq(resume, target_role="Backend Engineer"))
+    assert calls == []
+    assert missing_key_res["question_generation_source"] == "fallback"
+    assert len(missing_key_res["interview_questions"]) == 5
+    assert missing_key_res["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+    assert missing_key_res["interview_questions"][4]["question"] == gre.FALLBACK_Q5_ROLE_FIT_TEXT
+
+    # Invalid Groq JSON triggers fallback once without making an extra Groq request
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq("{invalid json", calls))
+    invalid_json_res = asyncio.run(gre.analyze_resume_with_groq(resume, target_role="   "))
+    assert len(calls) == 1
+    assert invalid_json_res["question_generation_source"] == "fallback"
+    assert len(invalid_json_res["interview_questions"]) == 5
+    assert invalid_json_res["interview_questions"][0] == gre.FIXED_INTRO_QUESTION
+    assert invalid_json_res["interview_questions"][4]["question"] in gre.FALLBACK_Q5_SITUATIONAL_BANK

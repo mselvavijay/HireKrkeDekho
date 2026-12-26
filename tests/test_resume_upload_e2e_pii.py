@@ -52,12 +52,6 @@ def _valid_student_internship_json() -> str:
             },
             "interview_questions": [
                 {
-                    "slot": 1,
-                    "category": "Warm-up",
-                    "question": "Tell me about your background and the projects you have worked on.",
-                    "evaluation_focus": "Background and career direction.",
-                },
-                {
                     "slot": 2,
                     "category": "Core Competence",
                     "question": "How have you applied Python and FastAPI when building REST APIs?",

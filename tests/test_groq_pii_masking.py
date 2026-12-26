@@ -40,12 +40,6 @@ def _valid_groq_json() -> str:
             },
             "interview_questions": [
                 {
-                    "slot": 1,
-                    "category": "Warm-up",
-                    "question": "Tell me about your background and interest in backend development.",
-                    "evaluation_focus": "Background and career direction.",
-                },
-                {
                     "slot": 2,
                     "category": "Core Competence",
                     "question": "How do you use Python and FastAPI to design REST APIs?",
@@ -504,4 +498,103 @@ def test_location_in_institution_system_prompt_word_and_target_role_do_not_false
     with pytest.raises(gre.PiiSecurityError):
         asyncio.run(gre.analyze_resume_with_groq(resume))
     assert calls == []
+
+
+def test_location_in_experience_company_not_false_blocked_while_unmasked_summary_blocked(monkeypatch):
+    resume = (
+        "Example User\n"
+        "example@example.com\n"
+        "Location: Bangalore\n\n"
+        "EXPERIENCE\n"
+        "Software Engineer, Acme Corp, Bangalore\n"
+        "Jan 2022 - Present\n"
+        "- Built backend APIs with Python and FastAPI.\n\n"
+        "SKILLS\n"
+        "Python, FastAPI\n"
+    )
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq(calls))
+
+    result = asyncio.run(gre.analyze_resume_with_groq(resume))
+    assert len(calls) == 1
+    assert result["status"] == "valid"
+    sent_prompt = calls[0]["messages"][1]["content"]
+    assert "Example User" not in sent_prompt
+    assert "example@example.com" not in sent_prompt
+    assert "Acme Corp, Bangalore" in sent_prompt
+
+    # Unmasked bare location in SUMMARY (not an employer or institution line) must still be blocked.
+    assert gre._outgoing_resume_has_pii(
+        "SUMMARY\nBased in Bangalore\n",
+        ["Bangalore"],
+        {"bangalore"},
+    )
+    # Explicit Location: label on any line must still be blocked if unmasked.
+    assert gre._outgoing_resume_has_pii(
+        "EXPERIENCE\nLocation: Bangalore\n",
+        ["Bangalore"],
+        {"bangalore"},
+    )
+
+
+def test_repeated_pii_already_masked_and_body_pii_single_pass(monkeypatch):
+    text = (
+        "Example User\n"
+        "dev@example.com | +91 98765 43210\n"
+        "123 Main Street\n"
+        "LinkedIn: https://linkedin.com/in/example-user\n"
+        "GitHub: https://github.com/example-user\n\n"
+        "EXPERIENCE\n"
+        "Backend Engineer, Acme Corp\n"
+        "Jan 2023 - Present\n"
+        "- Contact dev@example.com or +91 98765 43210 for escalations at 123 Main Street\n\n"
+        "PROJECTS\n"
+        "ReviewLens AI\n"
+        "- Built with Python and FastAPI; reach out at dev@example.com.\n"
+    )
+
+    typed_masked, typed_pii = gre.mask_pii(text)
+    assert typed_masked.count("PII_EMAIL_1") == 3
+    assert typed_masked.count("PII_PHONE_1") == 2
+    assert typed_masked.count("PII_ADDRESS_1") == 2
+    assert "dev@example.com" not in typed_masked
+    assert "+91 98765 43210" not in typed_masked
+    assert "123 Main Street" not in typed_masked
+    assert "linkedin.com/in/example-user" not in typed_masked
+    assert "github.com/example-user" not in typed_masked
+
+    # Idempotency on already-masked content
+    remasked_typed, remasked_pii = gre.mask_pii(typed_masked)
+    assert remasked_typed == typed_masked
+    assert remasked_pii == []
+
+    groq_masked, _ = gre._mask_pii_before_groq(text)
+    remasked_groq, remasked_log = gre._mask_pii_before_groq(groq_masked)
+    assert "Acme Corp" in groq_masked
+    assert "ReviewLens AI" in groq_masked
+    assert not gre._payload_contains_pii({"text": groq_masked}, typed_pii)
+    assert remasked_groq == groq_masked
+    assert remasked_log == ["header/contact block"]
+
+    # Verify analyze_resume_with_groq runs _mask_pii_core only once (no duplicate scan)
+    core_calls = 0
+    orig_core = gre._mask_pii_core
+
+    def _counting_core(*args, **kwargs):
+        nonlocal core_calls
+        core_calls += 1
+        return orig_core(*args, **kwargs)
+
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "fake-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(gre, "_mask_pii_core", _counting_core)
+    monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq(calls))
+
+    asyncio.run(gre.analyze_resume_with_groq(text))
+    assert core_calls == 1
+    assert len(calls) == 1
+
 

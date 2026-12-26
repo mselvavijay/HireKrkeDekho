@@ -49,12 +49,6 @@ def _build_pdf_bytes(page_texts: list[str]) -> bytes:
 def _valid_mock_questions() -> list[dict]:
     return [
         {
-            "slot": 1,
-            "category": "Warm-up",
-            "question": "Tell me about your background and the technical areas you are focusing on.",
-            "evaluation_focus": "Background clarity and role direction.",
-        },
-        {
             "slot": 2,
             "category": "Core Competence",
             "question": "How have you applied Python and FastAPI in your projects?",
