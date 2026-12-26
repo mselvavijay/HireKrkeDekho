@@ -969,6 +969,11 @@
                             <p id="resume_ctx_interview_focus_empty" class="resume-empty-note" hidden>No interview focus areas identified.</p>
                         </div>
                     </div>
+                    <section class="resume-analysis-section" id="resume_interview_questions_section">
+                        <h4 class="resume-analysis-heading">Interview Questions</h4>
+                        <div id="resume_interview_questions_list" class="resume-record-list" hidden></div>
+                        <p id="resume_interview_questions_empty" class="resume-empty-note" hidden>No interview questions generated for this resume.</p>
+                    </section>
                 </div>
             </div>
         </div>
@@ -1105,7 +1110,7 @@
     <!-- Application Script -->
     <!-- Application Script -->
     <script src="/static/interview_tts.js" defer></script>
-    <script src="/static/app.js?v=20261214-race-fix" defer></script>
+    <script src="/static/app.js?v=20261225-interview-questions" defer></script>
     <script>
         (function () {
             if (!window.matchMedia || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;

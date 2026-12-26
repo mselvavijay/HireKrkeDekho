@@ -156,6 +156,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         const ALLOWED_RESUME_EXTENSIONS = new Set(['pdf', 'docx', 'txt']);
         const MAX_RESUME_SIZE = 5 * 1024 * 1024;
         let selectedResumeFile = null;
+        let stagedResumeFile = null;
+        let lastExtractedFile = null;
         let selectedTargetRole = '';
         let isResumeUploading = false;
 
@@ -253,6 +255,15 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         const targetRoleEl = document.getElementById('resume_target_role');
         if (targetRoleRow) targetRoleRow.hidden = true;
         if (targetRoleEl) targetRoleEl.textContent = '';
+        const qSectionEl = document.getElementById('resume_interview_questions_section');
+        const qListEl = document.getElementById('resume_interview_questions_list');
+        const qEmptyEl = document.getElementById('resume_interview_questions_empty');
+        if (qSectionEl) qSectionEl.hidden = false;
+        if (qListEl) {
+            qListEl.textContent = '';
+            qListEl.hidden = true;
+        }
+        if (qEmptyEl) qEmptyEl.hidden = true;
     }
 
         resetResumeResults();
@@ -412,6 +423,64 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             renderSkillChips('resume_ctx_strongest_skills', 'resume_ctx_strongest_skills_empty', ctx.strongest_skills, '');
             renderSkillChips('resume_ctx_interview_focus', 'resume_ctx_interview_focus_empty', ctx.interview_focus, 'resume-skill-chip--project');
 
+            // G. Interview Questions
+            const qSectionEl = document.getElementById('resume_interview_questions_section');
+            const qListEl = document.getElementById('resume_interview_questions_list');
+            const qEmptyEl = document.getElementById('resume_interview_questions_empty');
+            const isInvalidStatus = typeof data.status === 'string' && data.status.trim().toLowerCase() === 'invalid';
+            if (qListEl) {
+                qListEl.textContent = '';
+                qListEl.hidden = true;
+            }
+            if (qEmptyEl) {
+                qEmptyEl.hidden = true;
+            }
+            if (qSectionEl) {
+                qSectionEl.hidden = isInvalidStatus;
+            }
+            if (!isInvalidStatus && qListEl) {
+                const rawQuestions = Array.isArray(data.interview_questions) ? data.interview_questions : [];
+                const validQuestions = rawQuestions.filter(
+                    (item) => item && typeof item === 'object' && typeof item.question === 'string' && item.question.trim() !== ''
+                );
+                if (validQuestions.length > 0) {
+                    validQuestions.forEach((item, idx) => {
+                        const card = document.createElement('div');
+                        card.className = 'resume-record-card';
+
+                        const header = document.createElement('div');
+                        header.className = 'resume-record-header';
+
+                        const title = document.createElement('span');
+                        title.className = 'resume-record-title';
+                        const slotNum = typeof item.slot === 'number' && Number.isFinite(item.slot) ? item.slot : idx + 1;
+                        title.textContent = `Question ${slotNum}`;
+                        header.appendChild(title);
+
+                        if (typeof item.category === 'string' && item.category.trim() !== '') {
+                            const badge = document.createElement('span');
+                            badge.className = 'resume-category-badge';
+                            badge.textContent = item.category.trim();
+                            header.appendChild(badge);
+                        }
+
+                        card.appendChild(header);
+
+                        const qText = document.createElement('p');
+                        qText.style.margin = '0';
+                        qText.style.fontSize = '0.85rem';
+                        qText.style.lineHeight = '1.5';
+                        qText.textContent = item.question.trim();
+                        card.appendChild(qText);
+
+                        qListEl.appendChild(card);
+                    });
+                    qListEl.hidden = false;
+                } else if (qEmptyEl) {
+                    qEmptyEl.hidden = false;
+                }
+            }
+
             resumeAnalysisPanel.hidden = false;
         }
 
@@ -469,6 +538,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             }
             selectedResumeFile = file;
             lastExtractedFile = null;
+            selectedTargetRole = '';
             if (stagedResumeFile !== null) {
                 stagedResumeFile = file;
             }
@@ -538,6 +608,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 if (isResumeUploading) return;
                 setResumeStatus('', null);
                 resetResumeResults();
+                lastExtractedFile = null;
+                selectedTargetRole = '';
                 const file = selectedResumeFile || (resumeInput.files && resumeInput.files[0]) || null;
                 const validationError = validateResumeFile(file);
                 if (validationError) {
@@ -552,44 +624,39 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             });
         }
 
-        if (startMockInterviewBtn && resumeInput) {
-            startMockInterviewBtn.addEventListener('click', async () => {
-                if (isResumeUploading) return;
-                setResumeStatus('', null);
-                resetResumeResults();
-                const file = selectedResumeFile || (resumeInput.files && resumeInput.files[0]) || null;
-                const validationError = validateResumeFile(file);
-                if (validationError) {
-                    stagedResumeFile = null;
-                    setResumeStatus(validationError, 'error');
-                    return;
-                }
-                stagedResumeFile = file;
-                if (resumeFilenameEl) resumeFilenameEl.textContent = file.name;
-                setResumeStatus('Resume selected successfully. Click Start Mock Interview to continue.', 'success');
-            });
-        }
-
         if (startMockInterviewBtn) {
             startMockInterviewBtn.addEventListener('click', async () => {
                 if (isResumeUploading) return;
                 setResumeStatus('', null);
-                resetResumeResults();
-                const file = stagedResumeFile;
+                const file = stagedResumeFile || selectedResumeFile || (resumeInput && resumeInput.files && resumeInput.files[0]) || null;
                 if (!file) {
+                    resetResumeResults();
+                    stagedResumeFile = null;
+                    lastExtractedFile = null;
+                    selectedTargetRole = '';
                     setResumeStatus('Please select and upload a resume first.', 'error');
                     return;
                 }
                 const validationError = validateResumeFile(file);
                 if (validationError) {
+                    resetResumeResults();
                     stagedResumeFile = null;
+                    lastExtractedFile = null;
+                    selectedTargetRole = '';
                     setResumeStatus(validationError, 'error');
                     return;
                 }
-                if (file === lastExtractedFile) {
-                    setResumeStatus('Resume already analyzed. Select a different resume to re-analyze.', 'success');
+                const nextTargetRole = targetRoleInput && typeof targetRoleInput.value === 'string'
+                    ? targetRoleInput.value.replace(/[\x00-\x1f\x7f]+/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 120).trim()
+                    : '';
+                if (file === lastExtractedFile && nextTargetRole === selectedTargetRole) {
+                    setResumeStatus('Resume already analyzed. Select a different resume or update the target role to re-analyze.', 'success');
                     return;
                 }
+                resetResumeResults();
+                stagedResumeFile = file;
+                lastExtractedFile = null;
+                selectedTargetRole = '';
                 if (resumeFilenameEl) resumeFilenameEl.textContent = file.name;
                 stopMockInterviewSpeech();
                 isResumeUploading = true;
@@ -599,11 +666,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 setResumeStatus('Analyzing resume...', null);
                 const form = new FormData();
                 form.append('file', file);
-                selectedTargetRole = targetRoleInput && typeof targetRoleInput.value === 'string'
-                    ? targetRoleInput.value.trim().slice(0, 120)
-                    : '';
-                if (selectedTargetRole) {
-                    form.append('target_role', selectedTargetRole);
+                if (nextTargetRole) {
+                    form.append('target_role', nextTargetRole);
                 }
                 try {
                     const res = await fetch('/interview/upload-resume', {
@@ -623,9 +687,11 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                             setResumeStatus('Resume validation failed: uploaded document is not a valid resume.', 'error');
                         } else if (statusVal === 'needs_review') {
                             lastExtractedFile = file;
+                            selectedTargetRole = nextTargetRole;
                             setResumeStatus('Resume analyzed (needs review).', 'success');
                         } else {
                             lastExtractedFile = file;
+                            selectedTargetRole = nextTargetRole;
                             setResumeStatus('Resume analyzed successfully.', 'success');
                         }
 

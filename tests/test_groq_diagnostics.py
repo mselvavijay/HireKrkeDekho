@@ -322,3 +322,62 @@ def test_call_groq_single_uses_max_completion_tokens_8192_without_max_tokens(mon
     assert len(calls) == 1
     assert calls[0]["max_completion_tokens"] == 8192
     assert "max_tokens" not in calls[0]
+
+
+def test_http_413_logs_request_sizes_and_sanitized_provider_error_and_falls_back(
+    monkeypatch, caplog
+):
+    resume_with_pii = (
+        "Candidate: Priya Sharma\n"
+        "priya@example.com | +91 98765 43210\n\n"
+        + SYNTHETIC_RESUME
+    )
+    long_msg = (
+        "Request too large for model `openai/gpt-oss-120b` on tokens per minute (TPM): "
+        "Limit 8000, Requested 9200. Echoed priya@example.com and gsk_secret1234567890 "
+        + ("x" * 300)
+    )
+    err_413 = groq.APIStatusError(
+        long_msg,
+        response=httpx.Response(413, request=_DUMMY_REQUEST),
+        body={
+            "error": {
+                "message": long_msg,
+                "type": "tokens",
+                "code": "rate_limit_exceeded",
+            }
+        },
+    )
+    calls: list[dict] = []
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_live_test_secret_999999")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(gre, "AsyncGroq", _make_fake_async_groq(err_413, calls))
+
+    with caplog.at_level(logging.WARNING, logger=gre.logger.name):
+        result = asyncio.run(gre.analyze_resume_with_groq(resume_with_pii))
+
+    assert len(calls) == 1
+    assert result["status"] == "valid"
+    assert result["interview_questions"] == []
+
+    diag_logs = [rec.getMessage() for rec in caplog.records if "groq_diagnostic" in rec.getMessage()]
+    assert len(diag_logs) == 2
+
+    primary_log = diag_logs[0]
+    assert "model=openai/gpt-oss-120b" in primary_log
+    assert "http_status=413" in primary_log
+    assert "system_prompt_chars=" in primary_log
+    assert "schema_chars=" in primary_log
+    assert "resume_chars=" in primary_log
+    assert "payload_bytes=" in primary_log
+    assert "provider_error_type=tokens" in primary_log
+    assert "provider_error_code=rate_limit_exceeded" in primary_log
+    assert "provider_error_message=" in primary_log
+    assert "..." in primary_log
+
+    joined_logs = "\n".join(diag_logs)
+    assert "priya@example.com" not in joined_logs
+    assert "gsk_live_test_secret_999999" not in joined_logs
+    assert "gsk_secret1234567890" not in joined_logs
+    assert "Task Tracker" not in joined_logs
+    assert diag_logs[1].count("provider_error_message=") == 0

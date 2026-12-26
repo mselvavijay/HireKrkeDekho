@@ -113,7 +113,7 @@ def test_experienced_with_unsupported_entry_level_does_not_keep_entry_level():
     out = gre._apply_post_processing(data, "")
     assert out["candidate_category"] == "Experienced"
     assert out["interview_context"]["experience_level"] != "Entry Level"
-    assert out["interview_context"]["experience_level"] == "Unknown"
+    assert out["interview_context"]["experience_level"] == "Mid Level"
 
 
 def test_experienced_with_supported_mid_level_preserves_mid_level():
@@ -188,7 +188,7 @@ def test_parenthetical_explicit_duration_not_double_counted_and_overlaps_merged(
     assert gre._estimate_verified_experience_months(data["experience"]) == 48
     out = gre._apply_post_processing(data, "")
     assert out["candidate_category"] == "Experienced"
-    assert out["interview_context"]["experience_level"] == "Unknown"
+    assert out["interview_context"]["experience_level"] == "Mid Level"
 
 
 def test_numeric_date_ranges_supported_and_invalid_or_reversed_ignored():
@@ -235,7 +235,7 @@ def test_experienced_with_unsupported_senior_level_not_preserved():
     )
     out = gre._apply_post_processing(data, "")
     assert out["candidate_category"] == "Experienced"
-    assert out["interview_context"]["experience_level"] == "Unknown"
+    assert out["interview_context"]["experience_level"] == "Entry Level"
 
 
 def test_fresher_without_experience_normalizes_to_entry_level():
@@ -311,7 +311,7 @@ def test_two_short_verified_roles_do_not_preserve_senior_level():
     )
     out = gre._apply_post_processing(data, "")
     assert out["candidate_category"] == "Experienced"
-    assert out["interview_context"]["experience_level"] == "Unknown"
+    assert out["interview_context"]["experience_level"] == "Entry Level"
 
 
 def test_senior_sounding_title_with_short_duration_does_not_preserve_senior_level():
@@ -333,7 +333,7 @@ def test_senior_sounding_title_with_short_duration_does_not_preserve_senior_leve
     )
     out = gre._apply_post_processing(data, "")
     assert out["candidate_category"] == "Experienced"
-    assert out["interview_context"]["experience_level"] == "Unknown"
+    assert out["interview_context"]["experience_level"] == "Entry Level"
 
 
 def test_experienced_with_six_years_preserves_senior_level():
@@ -412,7 +412,7 @@ def test_experienced_with_overlapping_three_year_roles_does_not_preserve_senior_
     )
     out = gre._apply_post_processing(data, "")
     assert out["candidate_category"] == "Experienced"
-    assert out["interview_context"]["experience_level"] == "Unknown"
+    assert out["interview_context"]["experience_level"] == "Mid Level"
 
 
 def test_experienced_with_missing_duration_does_not_preserve_senior_level():
@@ -562,7 +562,7 @@ def test_parenthetical_explicit_duration_not_double_counted_and_overlaps_merged(
     assert gre._estimate_verified_experience_months(data["experience"]) == 48
     out = gre._apply_post_processing(data, "")
     assert out["candidate_category"] == "Experienced"
-    assert out["interview_context"]["experience_level"] == "Unknown"
+    assert out["interview_context"]["experience_level"] == "Mid Level"
 
 
 def test_numeric_date_ranges_supported_and_invalid_or_reversed_ignored():
@@ -662,7 +662,7 @@ def test_parenthetical_explicit_duration_not_double_counted_and_overlaps_merged(
     assert gre._estimate_verified_experience_months(data["experience"]) == 48
     out = gre._apply_post_processing(data, "")
     assert out["candidate_category"] == "Experienced"
-    assert out["interview_context"]["experience_level"] == "Unknown"
+    assert out["interview_context"]["experience_level"] == "Mid Level"
 
 
 def test_numeric_date_ranges_supported_and_invalid_or_reversed_ignored():
@@ -688,5 +688,133 @@ def test_numeric_date_ranges_supported_and_invalid_or_reversed_ignored():
 
     for invalid_range in ("13/2019 - 12/2025", "2019-00 - 2025-12", "12/2024 - 01/2020", "2024-12 - 2020-01"):
         assert gre._estimate_verified_experience_months([{"duration": invalid_range}]) == 0
+
+
+def test_experienced_duration_thresholds_deterministic(monkeypatch):
+    fixed_now = datetime(2026, 12, 25, 12, 0, 0)
+    monkeypatch.setattr(gre, "_current_reference_datetime", lambda: fixed_now)
+
+    cases = [
+        ("Jan 2026 - Dec 2026", "Entry Level"),   # 12 months
+        ("Feb 2025 - Dec 2026", "Entry Level"),   # 23 months
+        ("Jan 2025 - Dec 2026", "Mid Level"),     # 24 months
+        ("Jan 2024 - Dec 2026", "Mid Level"),     # 36 months
+        ("Feb 2022 - Dec 2026", "Mid Level"),     # 59 months
+        ("Jan 2022 - Dec 2026", "Senior Level"),  # 60 months
+    ]
+    for duration, expected_level in cases:
+        data = _base_payload(
+            candidate_category="Experienced",
+            graduation_year=2018,
+            experience=[
+                {
+                    "company": "TechNova Solutions",
+                    "role": "Software Engineer",
+                    "duration": duration,
+                    "responsibilities": [],
+                    "technologies": [],
+                    "metrics": [],
+                }
+            ],
+            experience_level="Unknown",
+        )
+        out = gre._apply_post_processing(data, "")
+        assert out["interview_context"]["experience_level"] == expected_level
+
+
+def test_experienced_ongoing_present_uses_reference_date_deterministically(monkeypatch):
+    monkeypatch.setattr(gre, "_current_reference_datetime", lambda: datetime(2026, 12, 25))
+    data = _base_payload(
+        candidate_category="Experienced",
+        graduation_year=2024,
+        experience=[
+            {
+                "company": "TechNova Solutions",
+                "role": "Software Engineer",
+                "duration": "July 2025 – Present",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            }
+        ],
+        experience_level="Unknown",
+    )
+    out = gre._apply_post_processing(data, "")
+    assert out["interview_context"]["experience_level"] == "Entry Level"
+
+    monkeypatch.setattr(gre, "_current_reference_datetime", lambda: datetime(2027, 6, 1))
+    out_later = gre._apply_post_processing(data, "")
+    assert out_later["interview_context"]["experience_level"] == "Mid Level"
+
+
+def test_experienced_groq_override_ignored_and_internships_excluded(monkeypatch):
+    monkeypatch.setattr(gre, "_current_reference_datetime", lambda: datetime(2026, 12, 25))
+    data = _base_payload(
+        candidate_category="Experienced",
+        graduation_year=2024,
+        experience=[
+            {
+                "company": "TechNova Solutions",
+                "role": "Software Engineer",
+                "duration": "Jan 2026 - Dec 2026",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            },
+            {
+                "company": "Past Co",
+                "role": "Software Engineering Intern",
+                "duration": "Jan 2022 - Dec 2025",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            },
+            {
+                "company": "Campus Org",
+                "role": "Volunteer Lead",
+                "duration": "Jan 2020 - Dec 2025",
+                "responsibilities": [],
+                "technologies": [],
+                "metrics": [],
+            },
+        ],
+        experience_level="Senior Level",
+    )
+    out = gre._apply_post_processing(data, "")
+    assert out["interview_context"]["experience_level"] == "Entry Level"
+
+
+def test_experienced_invalid_or_missing_dates_yield_unknown():
+    for bad_duration in (None, "", "13/2024 - 12/2025", "2025-01 - 2024-01"):
+        data = _base_payload(
+            candidate_category="Experienced",
+            graduation_year=2020,
+            experience=[
+                {
+                    "company": "TechNova Solutions",
+                    "role": "Software Engineer",
+                    "duration": bad_duration,
+                    "responsibilities": [],
+                    "technologies": [],
+                    "metrics": [],
+                }
+            ],
+            experience_level="Mid Level",
+        )
+        out = gre._apply_post_processing(data, "")
+        assert out["interview_context"]["experience_level"] == "Unknown"
+
+
+def test_local_fallback_applies_same_experience_level_mapping(monkeypatch):
+    monkeypatch.setattr(gre, "_current_reference_datetime", lambda: datetime(2026, 12, 25))
+    resume = (
+        "EDUCATION\nB.Tech CSE, Example University, 2024\n\n"
+        "SKILLS\nPython, FastAPI\n\n"
+        "EXPERIENCE\nTechNova Solutions\nSoftware Engineer\n"
+        "July 2025 - Present\n- Built FastAPI REST APIs.\n"
+    )
+    fb = gre._build_local_fallback_output(resume)
+    assert fb["candidate_category"] == "Experienced"
+    assert fb["interview_context"]["experience_level"] == "Entry Level"
 
 

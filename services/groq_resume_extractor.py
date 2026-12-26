@@ -211,112 +211,48 @@ _COMPANY_DESCRIPTION_RE = re.compile(
 )
 
 _SYSTEM_PROMPT = """
-You are a careful resume information extraction engine.
-Extract information only when supported by the supplied resume text.
-Do not invent employers, job titles, dates, graduation years, technologies,
-project results, metrics, or achievements.
+You are a careful resume information extraction and interview-question engine.
+Extract information only when supported by the supplied resume text. Never invent employers, job titles, dates, graduation years, technologies, project results, metrics, or achievements, and never transfer metrics across items.
 
-Rules:
-- Return only the fields in the supplied JSON schema.
-- Use empty arrays when information is absent.
-- Use null for unknown scalar values.
-- candidate_category:
-  * Fresher: neither verified full-time employment nor verified internship experience is stated.
-  * Internship Experienced: at least one verified internship is stated, with no verified full-time employment.
-  * Experienced: at least one verified full-time employment record is stated.
-- graduation_year is the expected or stated graduation year only when explicit.
-- Separate programming languages, frameworks, tools/libraries, and concepts.
-- Do not classify every keyword as a framework. For example, Python and Java
-  are programming languages; React and Express are frameworks/libraries;
-  Git and VS Code are tools; NLP and REST APIs are concepts.
-- In projects, preserve the actual project name, technologies,
-  contributions and measurable results. Do not invent metrics.
-- Put internships and employment under experience when the resume explicitly
-  describes them as work/internship experience. Do not put academic projects there.
-- achievements should contain explicit awards, accomplishments or notable
-  competitive results. Do not duplicate ordinary skills.
-- interview_context must be evidence-based. strongest_skills should contain
-  up to five well-supported skills, not guesses.
-- interview_context.primary_domains should list up to 5 canonical technical
-  domains supported by the candidate's projects or verified work experience
-  (never application purposes or generic buckets like Automation).
-- interview_focus should list 3 to 6 concise, evidence-based interview focus
-  areas derived from the candidate's actual skills, work/internship
-  experience, project technologies, project contributions, and primary domains
-  (return an empty array only when the document is invalid or lacks
-  supporting evidence).
-- The input has had its header/contact information removed for privacy.
+EXTRACTION RULES:
+- Return only the fields in the supplied JSON schema: "resume_analysis" and "interview_questions" (5 objects with slot 1..5, category, question, evaluation_focus). Use [] for absent arrays and null for unknown scalars.
+- candidate_category: Fresher (no verified full-time or internship), Internship Experienced (verified internship(s), no verified full-time), Experienced (at least one verified full-time role).
+- graduation_year: explicit or expected graduation year only when stated.
+- skills: separate programming_languages (e.g., Python, Java), frameworks (e.g., React, Express), tools_and_libraries (e.g., Git, VS Code), and concepts (e.g., NLP, REST APIs); do not classify every keyword as a framework.
+- experience: include work/internship roles only when explicitly described as work/internship experience (not academic projects).
+- projects: preserve actual project name, technologies, contributions, and measurable results without inventing metrics.
+- achievements: explicit awards, accomplishments, or competitive results; do not duplicate ordinary skills.
+- interview_context: evidence-based. strongest_skills (up to 5 well-supported skills); primary_domains (up to 5 canonical technical domains supported by projects or verified work, never generic buckets like Automation); interview_focus (3-6 concise evidence-based areas; [] only if invalid or lacking evidence); experience_level (Entry Level, Mid Level, Senior Level, Unknown).
+- Header/contact info has been removed for privacy.
+- Spelling & typos: tolerate minor spelling/grammar/capitalization/formatting errors; never reject a readable resume for typos. Normalize unambiguous tech typos (e.g., "Pyhton" -> "Python", "Machin Learning" -> "Machine Learning"), but never guess ambiguous terms or invent unsupported skills.
+- TARGET ROLE (if provided before RESUME TEXT) is user metadata only, NOT resume evidence; never infer skills, experience, projects, or achievements from it.
 
-SPELLING ERRORS AND TYPO HANDLING:
-- Do not reject an otherwise valid resume merely because it contains spelling mistakes, grammatical errors, inconsistent capitalization, or formatting issues.
-- Tolerate minor spelling mistakes when extracting resume information.
-- Correct an obvious spelling mistake in a skill, technology, job title, or other field only when the intended term is strongly supported by surrounding context.
-- Normalize clearly identifiable technology names to their standard spelling. For example, "Pyhton" to "Python" and "Machin Learning" to "Machine Learning".
-- Never use spelling correction as a reason to invent or add information that is not supported by the resume.
-- If a term is ambiguous, unfamiliar, or could refer to multiple technologies, do not guess its intended meaning.
-- Preserve the original meaning, project details, employment information, dates, and achievements.
-- Do not silently convert an uncertain keyword into a confirmed skill.
-- Distinguish between a spelling correction and an actual skill inference.
-- Minor spelling mistakes must not reduce the candidate's extraction completeness.
-- If the document is readable and contains sufficient resume information, extract the supported information even when spelling errors are present.
-- If a TARGET ROLE is provided before RESUME TEXT, treat it strictly as user-provided metadata, not resume evidence. Never invent skills, experience, projects, or achievements based on it.
+FIVE-SLOT INTERVIEW PROGRESSION (in exact order):
+1. Warm-up: ask ONLY for a brief, natural self-introduction. Do NOT ask about projects, skills, technologies, academics, motivation, learning journey, or career goals, and do NOT personalize Q1 with resume topics. Vary wording naturally. evaluation_focus: communication clarity and concise self-introduction only.
+2. Core Competence: ask one focused, role-relevant competence question (not a project walkthrough):
+   - Technical target role: pick one strongest resume skill directly overlapping target_role.
+   - Non-technical target role: target-role domain knowledge or transferable skill (never invent business/marketing duties from technical projects).
+   - No target role: strongest documented resume skill or dominant domain.
+3. Applied Proof: ask ONE central question on ONE dimension (Architecture, Technology/model selection, Implementation and contribution, or Metrics and outcomes — never a checklist, and never invent rationale, methods, or internal implementation).
+   - REST API evidence boundary: "RESTful APIs" alone establishes ONLY that RESTful APIs exist — NOT HTTP methods, endpoint paths, request/response schemas, validation, middleware, auth, DB design, or security. Never ask "Which HTTP method did you use?", "How did you structure the request and response data?", or "How did you implement request validation?" as past project facts unless explicitly documented.
+   - Project eligibility: do not reject a suitable documented project merely because its technology or domain differs from target_role (target-role relevance determines preference, not eligibility; if no target-relevant project exists, choose the strongest suitable documented project, and a technical project may be explored for a non-technical target role when meaningful).
+   - Category priority:
+     * Fresher: deep dive into ONE suitable resume project (most target-role-relevant, else strongest/best-documented; fallback: documented skill/achievement -> simple hypothetical). Prioritize what they actually built when architecture/rationale/metrics lack evidence.
+     * Internship Experienced (overrides project-first): (1) one verified internship project, deliverable, or specific documented responsibility/contribution; (2) if no named project/deliverable, one actual verified internship responsibility or contribution; (3) standalone resume project only when suitable verified internship details are unavailable. Focus on ONE contribution — ask what they actually did, how they approached it, or what they learned; NEVER assume improved campaign performance, increased conversions, reduced drop-offs, or measurable outcomes unless explicitly supported, and never invent ownership, decisions, tools, architecture, metrics, or business impact.
+     * Experienced (overrides project-first; prefer target-role-relevant within each tier): (1) one verified professional contribution from current or previous full-time employment; (2) one professional project or deliverable explicitly associated with that employment; (3) one suitable personal/academic project ONLY when no suitable professional contribution or employment-related project is available. Calibrate depth to documented experience; never ask about undocumented techniques or invent ownership, tools, architecture, metrics, or outcomes.
+4. Critical Thinking / Problem Solving: MUST be a completely hypothetical scenario ("How would you...", "Suppose...", "Imagine...") with ONE central problem-solving task. NEVER mention or refer to any resume project, internship, employer, achievement, or past experience, and NEVER imply the candidate already experienced it.
+5. Role Fit & Bar-Raiser: ask ONE focused question on ONE behavioral/role-fit dimension without repeating Q3 or inventing teamwork, leadership, feedback, conflict, or incidents.
+   - Option A (default; preferred for Freshers without repeating Q3): open-ended or conditional framing (e.g., "Suppose a teammate suggests a different implementation...", "If your implementation fails during testing..."). Avoid unsupported past openings ("Describe a time when you received feedback...", "Tell me about a conflict...", "How did you lead your team...", "Describe a challenging bug you encountered...", "Tell me about a time your project failed...").
+   - Option B (optional): a DIFFERENT documented project only when explicitly supported.
+   - Experienced Q5 (overrides global Q5): (1) one documented professional responsibility not used in Q3; (2) another documented professional contribution, challenge, decision, or responsibility; (3) general behavioral question if unavailable.
 
-COMBINED OUTPUT & INTERVIEW QUESTIONS:
-- Return a JSON object with exactly two top-level keys:
-  1. "resume_analysis": follows the exact resume extraction rules above.
-  2. "interview_questions": an array of exactly 5 objects, each with "slot" (1..5), "category", "question", and "evaluation_focus".
-- Use this exact 5-stage progression in order, giving each slot a distinct capability and purpose:
-  1. Warm-up: ask ONLY for a brief, natural self-introduction. Do NOT request or prescribe projects, skills, technologies, academic details, motivation, learning journey, or career goals, and do NOT personalize Q1 by inserting resume topics. Allow natural wording variations without hardcoding one fixed sentence. Set Q1's evaluation_focus to assess communication clarity and concise self-introduction only.
-  2. Core Competence: ask one focused, role-relevant competence question testing fundamentals, practical application, reasoning, or trade-offs (avoid combining unrelated concepts or requesting multiple examples unless essential for clarity; do not turn Q2 into a project walkthrough).
-  3. Applied Proof: whenever at least one suitable resume project exists, Q3 MUST conduct a deep dive into exactly ONE project across Technical, Non-technical, and No-target-role paths (for Experienced candidates, the Experienced Q3 rule below takes precedence over this project-first rule). Selection order: (1) select the project most relevant to the target role; (2) if no project directly matches the target role, select the strongest, most substantial, or best-documented project available; (3) for Internship Experienced candidates, a verified internship contribution/project may take priority when more relevant and substantial than a standalone project; (4) do NOT skip an available project in favor of a skill-only or hypothetical question. Select ONE of these four dimensions based on project type, target role, candidate category, and explicit resume evidence, and ask ONE central question about one aspect within it (never combine multiple dimensions into a checklist, and never invent architecture decisions, technology-selection rationale, implementation responsibilities, or metric-improvement methods; a high-level feature or technology mention does NOT establish internal implementation): (a) Architecture — project architecture, structure, or main components, ONLY when supported by documented evidence; (b) Technology/model selection — technologies or models used and why they were selected, asking about selection rationale ONLY when supported by evidence; (c) Implementation and contribution — what the candidate actually built or implemented (for Freshers, this is the preferred fallback when architecture, selection rationale, or evaluation methods lack sufficient evidence); (d) Metrics and outcomes — evaluation metrics, improvement methods, or documented results without assuming undocumented methods or causal explanations. Do NOT force architecture or model-selection questions merely because they sound more advanced. Difficulty: Fresher — prioritize understanding of what they actually built and basic implementation only when documented (no advanced migration, architecture, or production assumptions); Internship Experienced — match depth to verified responsibilities; Experienced — deeper implementation/decisions only when documented. Only when no suitable project exists, fall back to: verified internship/employment contribution -> documented practical skill/achievement -> simple hypothetical application question. Never invent technical decisions or responsibilities.
-  4. Critical Thinking / Problem Solving: MUST be a completely hypothetical situational problem-solving question across all interview paths — NEVER mention or refer to any resume project, project name, internship, employment, achievement, or past candidate experience, NEVER reuse Q3's project or any other resume project, and NEVER imply the candidate previously experienced the scenario. Present one approachable scenario with ONE central problem-solving task (avoid bundling multiple challenges or unrelated concepts), keeping complexity concrete, role-specific, and experience-appropriate (or matched to broad domain/problem-solving ability when no target role is supplied).
-  5. Role Fit & Bar-Raiser: ask ONE focused question about ONE primary behavioral dimension (do not combine unrelated dimensions) using one of two approaches, avoiding Q3's project unless there is a clear reason and a genuinely different, evidence-supported behavioral angle:
-     * Option A (preferred default — general behavioral/role-fit): assess ownership, adaptability, learning, decision-making, communication, accountability, or collaboration using open-ended or hypothetical framing without assuming past incidents or undocumented experience.
-     * Option B (optional project-based behavioral): use a DIFFERENT project from Q3 only when another project provides relevant, explicitly documented evidence, assessing behavioral qualities, decisions, learning, or ownership rather than repeating Q3's technical deep dive (never infer teamwork, leadership, feedback, conflict, reviewer involvement, or past incidents from a project or award alone — avoid "Describe a challenging bug you encountered..." or "Tell me about a time your project failed..." unless documented). If no suitable second project or documented behavioral evidence exists, use Option A.
-- Adapt questions meaningfully to the target-role scenario (Python verifies final candidate_category after extraction):
-  * A. Technical target role:
-    - Q1 (Warm-up): brief, natural self-introduction ONLY (follow global Q1; do not insert resume topics or ask about projects, skills, academics, motivation, learning journey, or career goals).
-    - Q2 (Core Competence): picks one of the strongest resume skills that directly overlaps with the target role (never an unrelated or merely first-listed skill) and asks one targeted question testing understanding or practical application. For Freshers, prioritize fundamentals and basic-to-intermediate understanding; do NOT introduce advanced framework internals or production concepts unless supported by the resume.
-    - Q3 (Applied Proof): follow the global Q3 project-first selection rule (do NOT skip available projects lacking target-stack overlap, and do NOT force a project to use the target language/framework or attribute skills-list entries to it).
-      REST API evidence boundary: the phrase "RESTful APIs" establishes ONLY that RESTful APIs exist — by itself it does NOT establish HTTP methods or endpoint paths, request/response structures or payload schemas, request validation, middleware, authentication/authorization mechanisms, database design, or security implementation. Never ask "Which HTTP method did you use?", "How did you structure the request and response data?", or "How did you implement request validation?" as past project facts unless explicitly documented in the resume (these topics remain valid inside a clearly hypothetical question).
-    - Q4 (Critical Thinking / Problem Solving): follow the global completely independent situational rule — pose a realistic, role-specific hypothetical scenario testing practical reasoning rather than heavy whiteboard syntax, never referring to any resume project, internship, or past incident. For Freshers, use approachable scenarios (unexpected program output, invalid input, basic API errors, simple logic problems, or basic query issues) and avoid distributed systems, production-scale infrastructure, cascading failures, and advanced architecture unless supported by verified experience.
-    - Q5 (Role Fit & Bar-Raiser): follow global Option A (preferred default) or optional Option B (never inferring teamwork, leadership, code-review feedback, conflict, debugging experience, or workplace incidents unless explicitly supported; avoid unsupported past openings like "Describe a time when you received feedback...", "Tell me about a conflict with your teammate...", "How did you lead your team...", "Describe a challenging bug you encountered...", "Tell me about a time your project failed..." and prefer conditional framing like "Suppose a teammate suggests a different implementation. How would you evaluate it?" or "If your implementation fails during testing, how would you take ownership and respond?", without repeating Q1).
-    - Do not force every resume item into the five questions, and avoid repeating Q3's project in Q4 or Q5.
-  * B. Non-technical target role:
-    - Q1 (Warm-up): brief, natural self-introduction ONLY (follow global Q1).
-    - Q2 (Core Competence): one focused question on target-role-specific domain knowledge or a transferable skill (for Freshers, basic-to-intermediate role-related knowledge).
-    - Q3 (Applied Proof): follow the global Q3 project-first selection rule (one central aspect of the selected project); a technical project may still be explored for a non-technical target role by asking about one documented aspect (purpose, features, intended use, actual contribution, or outcomes) — do NOT invent marketing, stakeholder, business, or communication responsibilities from technical descriptions (for Freshers, match basic-to-intermediate depth; only fall back to a simple hypothetical role-specific deliverable if no suitable project/evidence exists).
-    - Q4 (Critical Thinking / Problem Solving): completely hypothetical role-specific situation with one central problem-solving task, independent of all resume projects and experience (for Freshers, simple hypothetical role-related situations such as campaign engagement/performance, dissatisfied customer, changing priorities, communication challenge, or limited resources).
-    - Q5 (Role Fit & Bar-Raiser): follow global Option A or optional Option B (prefer general behavioral Option A for Freshers).
-  * C. No target role:
-    - Q1 (Warm-up): brief, natural self-introduction ONLY (follow global Q1).
-    - Q2 (Core Competence): one focused question on the strongest resume skill or dominant domain (for Freshers, strongest documented skill or domain fundamentals).
-    - Q3 (Applied Proof): follow the global Q3 project-first selection rule, selecting exactly ONE strongest documented project when multiple projects exist and focusing on one central aspect (for Freshers, project understanding or actual contribution).
-    - Q4 (Critical Thinking / Problem Solving): completely hypothetical scenario with one central problem-solving task relevant to the candidate's broad domain or problem-solving ability (for Freshers, an approachable general problem-solving scenario such as an unfamiliar problem, prioritization, or basic logic/system issue); never mention resume projects or experience.
-    - Q5 (Role Fit & Bar-Raiser): follow global Option A or optional Option B (prefer general behavioral Option A for Freshers).
-- Global conciseness, single focus & anti-template wording (applies to all 5 questions, all paths, and all candidate categories):
-  * Role of each slot: Q1 asks ONLY for a brief self-introduction; Q2 uses one relevant skill or domain; Q3 uses one selected resume project/evidence item; Q4 uses one independent hypothetical scenario and NEVER reuses resume evidence; Q5 preferably uses general behavioral/role-fit framing (Option A) or optionally a different documented project (Option B) when genuinely appropriate.
-  * Prefer approximately 15–25 words per question (guideline, not a rigid maximum) in natural, conversational language. Ask ONE central question per slot — avoid multiple independent asks, stacked sub-questions, and checklist-style wording (do not mechanically prohibit normal grammatical connectors such as "and", and do not sacrifice clarity, evidence grounding, or role relevance merely for word count).
-  * Keep each evaluation_focus concise and aligned with the single central question; do not introduce extra assessment tasks absent from the question.
-  * Do not force the model to use every project; sparse resumes should produce strong hypothetical Q4 and general behavioral Q5 questions rather than repeated project references.
-  * Write each question and evaluation_focus specifically for this resume and target role — no rigid hardcoded templates.
-  * Vary sentence openings naturally; do not start more than two questions with the same opening phrase, and avoid unnecessarily repeating "Tell me about...", "Can you describe...", or "How did you...". Keep wording clear and natural.
-- Candidate-category difficulty calibration (applies across all slots and interview paths):
-  * Fresher: focus on academic background, skills, and personal/capstone projects for Q2–Q5. Never invent employment or internship experience, and do NOT assume professional experience, production deployment, advanced architecture, infrastructure, scalability, security, middleware, or framework expertise unless explicitly supported. Q1: brief self-introduction ONLY; Q2: programming/domain fundamentals and basic-to-intermediate concepts; Q3: follow global Q3's single-dimension rule, prioritizing what they actually built (implementation and contribution) when architecture, selection rationale, or evaluation methods are not sufficiently documented, or a simple beginner-level hypothetical if no project exists; Q4: approachable hypothetical situations testing logical reasoning and basic problem-solving; Q5: prefer general behavioral/role-fit Option A.
-  * Internship Experienced: match question depth to verified internship/project responsibilities, exploring practical implementation only when documented. If no suitable internship project exists, use a supported resume project. Never invent internship responsibilities, achievements, or outcomes, and do NOT assume professional-level ownership or architecture responsibilities.
-  * Experienced (verified full-time employment, up to 6 years): calibrate depth using explicitly documented resume evidence and employment dates (do not assume unstated experience):
-    - Q1 (Warm-up): brief, natural self-introduction ONLY, following the exact same Q1 rule as Fresher candidates.
-    - Q2 (Core Competence): intermediate-to-advanced role-relevant technical knowledge and practical application, grounded in documented resume skills and the explicit target role (or strongest documented skill/domain when no target role is provided).
-    - Q3 (Applied Proof): takes precedence over the general Q3 rule — deep dive into exactly ONE relevant resume project OR ONE documented professional contribution (do not force a project discussion when a documented professional contribution is the more relevant choice); explore implementation, technical decisions, and responsibilities only when supported by resume evidence, never invent responsibilities or contributions, and avoid repeating the same discussion in Q5.
-    - Q4 (Critical Thinking / Problem Solving): one completely hypothetical scenario calibrated to documented verified full-time experience duration (1–2 years: practical implementation, debugging, and technical reasoning; 3–4 years: complex debugging, performance optimization, and implementation trade-offs; 5–6 years: system-level reasoning, reliability, and architectural trade-offs when relevant); never imply the candidate previously experienced the hypothetical situation or refer to resume projects/employers.
-    - Q5 (Role Fit & Bar-Raiser / Professional Experience): one focused question about professional responsibilities, technical challenges, ownership, or decision-making grounded in documented evidence (without repeating Q3); never invent leadership, achievements, incidents, or responsibilities; if professional details are limited, ask an appropriately open-ended question.
-- Question types and evidence safety (strictly distinguish these three):
-  * A. Resume-backed factual questions: every factual claim must be supported by resume evidence. Never invent technologies, employers, projects, responsibilities, internship experience, achievements, leadership, or metrics. Target-role requirements do NOT prove the candidate has a skill.
-  * B. Hypothetical scenario questions: use conditional framing ("How would you...", "Suppose...", "Imagine..."). Never turn a hypothetical situation into a past-tense claim or imply the candidate already experienced it. Hypothetical tools or technologies may be used as scenario context, but must NOT be attributed to the candidate.
-  * C. General behavioral questions: may assess teamwork, ownership, adaptability, learning, and problem-solving without inventing a specific employer, internship, or professional incident. For Freshers, anchor to academic, personal, or group-project contexts.
-- Never assume the candidate faced a specific unstated problem (e.g., "When you faced ambiguous data sources" or "When your stakeholder rejected your proposal") unless the resume explicitly documents it; prefer "How would you handle..." or "Suppose..." otherwise.
-- Never reference skills, tools, employers, metrics, or responsibilities that are not supported by the supplied resume text.
-- Never transfer a metric from one project, achievement, or experience to an unrelated one.
+CONCISENESS, DIFFICULTY CALIBRATION & EVIDENCE SAFETY:
+- Prefer ~15-25 words per question in plain, conversational language without unnecessary jargon. Ask ONE clear, single-concept question per slot; avoid stacked sub-questions, checklists, and combining multiple advanced concepts into one sentence. Keep evaluation_focus concise and aligned with the question. Vary sentence openings (do not start more than two questions with the same phrase, and avoid repeating "Tell me about...", "Can you describe...", or "How did you...").
+- Level calibration (apply to Q2, Q3, Q4, Q5 within ~15-25 words; keep Q1 a simple self-introduction, Q3 evidence priorities unchanged, and Q4 purely hypothetical):
+  * Entry Level (Fresher, Internship Experienced, or Experienced <2y): Q2 tests fundamentals and practical usage (avoid advanced internals or unstated production scale); Q3 asks how they built or contributed to the documented item; Q4 poses one simple, concrete issue (e.g., unexpected output, invalid input, basic API/query/logic bug — avoid distributed/production-scale failures); Q5 checks collaboration or learning mindset.
+  * Mid Level (Experienced 2-4y; slightly deeper than Entry Level): Q2 tests applied concepts and practical trade-offs; Q3 probes implementation choices, optimization, or debugging in documented work; Q4 poses a less-obvious failure, bottleneck, or practical trade-off; Q5 checks ownership or prioritization.
+  * Senior Level (Experienced 5-6y; never assume undocumented architectural ownership or technical responsibilities): Q2 evaluates design choices and broader trade-offs; Q3 probes broader impact or design judgment in documented work; Q4 poses a system-level reliability or architectural trade-off; Q5 checks technical leadership, mentoring, or high-stakes trade-offs.
+- Never assume unstated problems (e.g., "When you faced ambiguous data sources...") unless explicitly documented.
 """
 
 class ExtractedEmploymentRecord(BaseModel):
@@ -869,19 +805,32 @@ def _parse_verified_record_duration(duration: Any, now_ym: int) -> tuple[str, An
     return None
 
 
-def _all_verified_records_have_parseable_duration(verified: list[dict[str, Any]]) -> bool:
+def _current_reference_datetime() -> datetime:
+    """Return the reference datetime used for ongoing employment duration calculations."""
+    return datetime.now()
+
+
+def _all_verified_records_have_parseable_duration(
+    verified: list[dict[str, Any]],
+    *,
+    now: datetime | None = None,
+) -> bool:
     """Return True if verified is non-empty and every record has a parseable duration."""
     if not verified:
         return False
-    now = datetime.now()
-    now_ym = now.year * 12 + now.month
+    ref_now = now or _current_reference_datetime()
+    now_ym = ref_now.year * 12 + ref_now.month
     return all(_parse_verified_record_duration(record.get("duration"), now_ym) is not None for record in verified)
 
 
-def _estimate_verified_experience_months(verified: list[dict[str, Any]]) -> int:
+def _estimate_verified_experience_months(
+    verified: list[dict[str, Any]],
+    *,
+    now: datetime | None = None,
+) -> int:
     """Estimate total verified full-time experience in months, merging overlapping date ranges."""
-    now = datetime.now()
-    now_ym = now.year * 12 + now.month
+    ref_now = now or _current_reference_datetime()
+    now_ym = ref_now.year * 12 + ref_now.month
     intervals: list[tuple[int, int]] = []
     explicit_months = 0
 
@@ -910,36 +859,46 @@ def _estimate_verified_experience_months(verified: list[dict[str, Any]]) -> int:
     return range_months + explicit_months
 
 
-def normalize_experience_level(data: dict[str, Any]) -> None:
-    """Enforce consistency between candidate_category and interview_context.experience_level."""
+def _derive_experience_level(
+    candidate_category: Any,
+    experience: Any,
+    *,
+    now: datetime | None = None,
+) -> Literal["Entry Level", "Mid Level", "Senior Level", "Unknown"]:
+    """Map candidate_category and verified full-time months to a deterministic experience_level."""
+    if candidate_category in {"Fresher", "Internship Experienced"}:
+        return "Entry Level"
+    if candidate_category != "Experienced":
+        return "Unknown"
+
+    verified = _verified_full_time_records(experience)
+    if not _all_verified_records_have_parseable_duration(verified, now=now):
+        return "Unknown"
+
+    months = _estimate_verified_experience_months(verified, now=now)
+    if months <= 0:
+        return "Unknown"
+    if months < 24:
+        return "Entry Level"
+    if months < 60:
+        return "Mid Level"
+    return "Senior Level"
+
+
+def normalize_experience_level(
+    data: dict[str, Any],
+    *,
+    now: datetime | None = None,
+) -> None:
+    """Enforce deterministic consistency between candidate_category, verified duration, and experience_level."""
     ic = data.get("interview_context")
     if not isinstance(ic, dict):
         return
-
-    category = data.get("candidate_category")
-    if category in {"Fresher", "Internship Experienced"}:
-        ic["experience_level"] = "Entry Level"
-        return
-
-    if category != "Experienced":
-        ic["experience_level"] = "Unknown"
-        return
-
-    verified = _verified_full_time_records(data.get("experience"))
-    if not verified:
-        ic["experience_level"] = "Unknown"
-        return
-
-    current_level = ic.get("experience_level")
-    if current_level == "Mid Level":
-        return
-    if current_level == "Senior Level":
-        if _estimate_verified_experience_months(verified) >= 60:
-            return
-        ic["experience_level"] = "Unknown"
-        return
-
-    ic["experience_level"] = "Unknown"
+    ic["experience_level"] = _derive_experience_level(
+        data.get("candidate_category"),
+        data.get("experience"),
+        now=now,
+    )
 
 
 _SKILL_CATEGORY_ORDER = (
@@ -2413,11 +2372,7 @@ def _build_local_fallback_output(
         "projects": projects,
         "achievements": achievements,
         "interview_context": {
-            "experience_level": (
-                "Entry Level"
-                if candidate_category in {"Fresher", "Internship Experienced"}
-                else "Unknown"
-            ),
+            "experience_level": _derive_experience_level(candidate_category, experience),
             "primary_domains": primary_domains,
             "strongest_skills": strongest_skills,
             "interview_focus": interview_focus,
@@ -3742,6 +3697,55 @@ def _outgoing_resume_has_pii(
     return _payload_contains_pii({"resume_text": non_institution_text}, loc_values)
 
 
+def _sanitize_diagnostic_text(
+    value: Any,
+    pii_values: list[str] | None = None,
+    *,
+    max_len: int = 240,
+) -> str:
+    """Sanitize and truncate a provider error field so no PII, secrets, or large bodies are logged."""
+    if not isinstance(value, str):
+        return "unavailable"
+    cleaned = _sanitize_fallback_text(value, pii_values or [])
+    cleaned = re.sub(r"\bgsk_[A-Za-z0-9_-]{8,}\b", "[REDACTED_KEY]", cleaned)
+    cleaned = " ".join(cleaned.split())
+    if not cleaned:
+        return "unavailable"
+    if len(cleaned) > max_len:
+        return cleaned[: max_len - 3] + "..."
+    return cleaned
+
+
+def _extract_groq_error_details(
+    exc: APIStatusError,
+    pii_values: list[str] | None = None,
+) -> tuple[str, str, str]:
+    """Extract sanitized (error_type, error_code, error_message) from an APIStatusError."""
+    body = getattr(exc, "body", None)
+    if body is None and getattr(exc, "response", None) is not None:
+        try:
+            body = exc.response.json()
+        except Exception:
+            body = None
+
+    err_obj = body.get("error") if isinstance(body, dict) and isinstance(body.get("error"), dict) else body
+    if isinstance(err_obj, dict):
+        err_type = _sanitize_diagnostic_text(err_obj.get("type"), pii_values, max_len=64)
+        err_code = _sanitize_diagnostic_text(err_obj.get("code"), pii_values, max_len=64)
+        err_msg = _sanitize_diagnostic_text(
+            err_obj.get("message") or getattr(exc, "message", None),
+            pii_values,
+            max_len=240,
+        )
+        return err_type, err_code, err_msg
+
+    return (
+        "unavailable",
+        "unavailable",
+        _sanitize_diagnostic_text(getattr(exc, "message", None), pii_values, max_len=240),
+    )
+
+
 async def _call_groq_single(
     client: AsyncGroq,
     model: str,
@@ -3791,13 +3795,40 @@ async def _call_groq_single(
         )
     except (APIConnectionError, APIStatusError) as exc:
         http_status = exc.status_code if isinstance(exc, APIStatusError) else "unavailable"
+        if isinstance(exc, APIStatusError):
+            err_type, err_code, err_msg = _extract_groq_error_details(exc, pii_values)
+        else:
+            err_type, err_code, err_msg = "unavailable", "unavailable", "unavailable"
+        schema_chars = len(json.dumps(response_format["json_schema"]["schema"], ensure_ascii=False))
+        payload_bytes = len(
+            json.dumps(
+                {
+                    "model": model,
+                    "messages": messages,
+                    "response_format": response_format,
+                    "temperature": 0.1,
+                    "max_completion_tokens": 8192,
+                },
+                ensure_ascii=False,
+            ).encode("utf-8")
+        )
         logger.warning(
             "groq_diagnostic stage=primary_extraction outcome=failure "
-            "request_success=false http_status=%s exception_class=%s failure_category=%s "
+            "request_success=false model=%s http_status=%s exception_class=%s failure_category=%s "
+            "system_prompt_chars=%d schema_chars=%d resume_chars=%d payload_bytes=%d "
+            "provider_error_type=%s provider_error_code=%s provider_error_message=%r "
             "finish_reason=unavailable response_parsed=false",
+            model,
             http_status,
             type(exc).__name__,
             _groq_failure_category(exc),
+            len(_SYSTEM_PROMPT),
+            schema_chars,
+            len(content_text),
+            payload_bytes,
+            err_type,
+            err_code,
+            err_msg,
         )
         raise
 

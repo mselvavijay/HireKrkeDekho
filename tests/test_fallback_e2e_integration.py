@@ -124,7 +124,7 @@ def test_scenario_b_experienced_candidate_and_skill_deduplication_fallback(monke
     assert len(calls) == 1
     assert result["status"] == "valid"
     assert result["candidate_category"] == "Experienced"
-    assert result["interview_context"]["experience_level"] == "Unknown"
+    assert result["interview_context"]["experience_level"] == "Mid Level"
     assert len(result["experience"]) == 1
     assert result["experience"][0]["company"] == "Example Corp"
     assert result["experience"][0]["role"] == "Software Engineer"
