@@ -543,6 +543,12 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         async function handleGoogleCredentialResponse(response) {
             if (!response || !response.credential) return;
 
+            const btnSlot = document.getElementById('modal_google_btn_slot');
+            const prevSlotHtml = btnSlot ? btnSlot.innerHTML : '';
+            if (btnSlot) {
+                btnSlot.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 0;color:#cbd5e1;font-size:0.9rem;"><span style="width:16px;height:16px;border:2px solid rgba(96,165,250,0.3);border-top-color:#3b82f6;border-radius:50%;display:inline-block;animation:spin 0.8s linear infinite;"></span><span>Signing you in…</span></div>';
+            }
+
             try {
                 let clientDecoded = {};
                 try {
@@ -578,6 +584,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 onUserAuthenticated(user, true);
                 closeAuthModal();
             } catch (err) {
+                if (btnSlot) btnSlot.innerHTML = prevSlotHtml;
                 console.error('Google Sign-in error:', err);
                 alert('Authentication failed: ' + err.message);
             }

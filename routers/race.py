@@ -7,6 +7,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Request, Header
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 from database import get_db
@@ -350,13 +351,27 @@ def get_challenge(attempt_id: str, db: Session = Depends(get_db)):
     if not attempt:
         raise HTTPException(404, "Challenge not found or expired.")
     quiz = db.query(RaceDailyQuiz).filter_by(contest_date=attempt.contest_date).first()
-    day_attempts = (
-        db.query(RaceAttempt)
-        .filter_by(contest_date=attempt.contest_date, status="completed")
-        .order_by(RaceAttempt.score.desc(), RaceAttempt.total_time_ms.asc(), RaceAttempt.completed_at.asc())
-        .all()
+    ahead_count = (
+        db.query(func.count(RaceAttempt.id))
+        .filter(
+            RaceAttempt.contest_date == attempt.contest_date,
+            RaceAttempt.status == "completed",
+            or_(
+                RaceAttempt.score > attempt.score,
+                and_(
+                    RaceAttempt.score == attempt.score,
+                    RaceAttempt.total_time_ms < attempt.total_time_ms,
+                ),
+                and_(
+                    RaceAttempt.score == attempt.score,
+                    RaceAttempt.total_time_ms == attempt.total_time_ms,
+                    RaceAttempt.completed_at < attempt.completed_at,
+                ),
+            ),
+        )
+        .scalar()
     )
-    rank = next((i + 1 for i, a in enumerate(day_attempts) if a.id == attempt.id), None)
+    rank = (ahead_count or 0) + 1
     return {
         "attempt_id": attempt.id,
         "challenger_name": _mask_name(attempt.display_name),
