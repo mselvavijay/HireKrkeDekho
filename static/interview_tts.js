@@ -13,6 +13,14 @@
 
         let activeRunId = 0;
         let speaking = false;
+        let activeCallbacks = null;
+
+        function emitCallback(callbacks, name, payload) {
+            if (!callbacks || typeof callbacks[name] !== 'function') return;
+            try {
+                callbacks[name](payload);
+            } catch (_) {}
+        }
 
         function getSpeechApi() {
             const win = getWin();
@@ -70,16 +78,23 @@
         }
 
         function stop() {
+            const wasSpeaking = speaking;
+            const prevCallbacks = activeCallbacks;
             activeRunId += 1;
             speaking = false;
+            activeCallbacks = null;
             const api = getSpeechApi();
-            if (!api) return;
-            try {
-                api.synth.cancel();
-            } catch (_) {}
+            if (api) {
+                try {
+                    api.synth.cancel();
+                } catch (_) {}
+            }
+            if (wasSpeaking) {
+                emitCallback(prevCallbacks, 'onEnd', { reason: 'stopped' });
+            }
         }
 
-        function speakQuestions(questions) {
+        function speakQuestions(questions, callbacks) {
             stop();
 
             const texts = extractQuestionTexts(questions);
@@ -89,16 +104,30 @@
             if (!api) return false;
 
             const runId = activeRunId;
+            const runCallbacks = callbacks && typeof callbacks === 'object' ? callbacks : null;
+            activeCallbacks = runCallbacks;
             speaking = true;
             let index = 0;
+
+            function finishRun(reason) {
+                if (runId !== activeRunId) return;
+                speaking = false;
+                if (activeCallbacks === runCallbacks) {
+                    activeCallbacks = null;
+                }
+                emitCallback(runCallbacks, 'onEnd', { reason });
+            }
+
+            emitCallback(runCallbacks, 'onStart', { total: texts.length });
 
             function speakNext() {
                 if (runId !== activeRunId) return;
                 if (index >= texts.length) {
-                    speaking = false;
+                    finishRun('completed');
                     return;
                 }
 
+                const currentIndex = index;
                 const text = texts[index];
                 index += 1;
 
@@ -106,7 +135,7 @@
                 try {
                     utterance = new api.Utterance(text);
                 } catch (_) {
-                    speaking = false;
+                    finishRun('error');
                     return;
                 }
 
@@ -119,17 +148,35 @@
                 }
 
                 let settled = false;
+                utterance.onstart = function () {
+                    if (settled || runId !== activeRunId) return;
+                    emitCallback(runCallbacks, 'onQuestionStart', {
+                        index: currentIndex,
+                        total: texts.length,
+                        text,
+                    });
+                };
                 utterance.onend = function () {
                     if (settled || runId !== activeRunId) return;
                     settled = true;
+                    emitCallback(runCallbacks, 'onQuestionEnd', {
+                        index: currentIndex,
+                        total: texts.length,
+                        text,
+                    });
                     speakNext();
                 };
                 utterance.onerror = function (event) {
                     if (settled || runId !== activeRunId) return;
                     settled = true;
+                    emitCallback(runCallbacks, 'onQuestionEnd', {
+                        index: currentIndex,
+                        total: texts.length,
+                        text,
+                    });
                     const err = event && event.error;
                     if (err === 'canceled' || err === 'interrupted' || err === 'not-allowed') {
-                        speaking = false;
+                        finishRun(err);
                         return;
                     }
                     speakNext();
@@ -138,7 +185,7 @@
                 try {
                     api.synth.speak(utterance);
                 } catch (_) {
-                    speaking = false;
+                    finishRun('error');
                 }
             }
 

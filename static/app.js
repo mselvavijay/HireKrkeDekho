@@ -29,6 +29,80 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             return headers;
         }
 
+        let renderedQuestionCards = [];
+
+        function setActiveInterviewQuestionCard(activeIndex) {
+            const qListEl = document.getElementById('resume_interview_questions_list');
+            const hasActive = typeof activeIndex === 'number' && activeIndex >= 0 && activeIndex < renderedQuestionCards.length;
+            if (qListEl && qListEl.classList) {
+                qListEl.classList.toggle('has-active-question', hasActive);
+            }
+            renderedQuestionCards.forEach((card, idx) => {
+                if (card && card.classList) {
+                    card.classList.toggle('is-active-question', hasActive && idx === activeIndex);
+                }
+            });
+        }
+
+        function setHiraTtsOrbState(state, info) {
+            const orbWrap = document.getElementById('hira_tts_orb_wrap');
+            const orbLabel = document.getElementById('hira_tts_orb_label');
+            const qBadge = document.getElementById('hira_tts_question_badge');
+            if (!orbWrap) return;
+            if (state === 'speaking') {
+                orbWrap.hidden = false;
+                orbWrap.classList.add('is-speaking');
+                const hasCounts = info && typeof info.index === 'number' && typeof info.total === 'number' && info.total > 0;
+                if (qBadge) {
+                    if (hasCounts) {
+                        qBadge.textContent = `Question ${info.index + 1} of ${info.total}`;
+                        qBadge.hidden = false;
+                    } else {
+                        qBadge.textContent = '';
+                        qBadge.hidden = true;
+                    }
+                }
+                if (orbLabel) {
+                    orbLabel.textContent = 'Hira is speaking...';
+                }
+                setActiveInterviewQuestionCard(hasCounts ? info.index : -1);
+            } else if (state === 'idle') {
+                orbWrap.hidden = false;
+                orbWrap.classList.remove('is-speaking');
+                if (orbLabel) {
+                    orbLabel.textContent = 'Waiting for next question...';
+                }
+                setActiveInterviewQuestionCard(-1);
+            } else {
+                orbWrap.classList.remove('is-speaking');
+                orbWrap.hidden = true;
+                if (qBadge) {
+                    qBadge.textContent = '';
+                    qBadge.hidden = true;
+                }
+                setActiveInterviewQuestionCard(-1);
+            }
+        }
+
+        function speakInterviewQuestionsWithOrb(questions) {
+            if (!window.InterviewTTS || typeof window.InterviewTTS.speakQuestions !== 'function') {
+                return false;
+            }
+            return window.InterviewTTS.speakQuestions(questions, {
+                onStart: () => setHiraTtsOrbState('idle'),
+                onQuestionStart: (info) => setHiraTtsOrbState('speaking', info),
+                onQuestionEnd: () => setHiraTtsOrbState('idle'),
+                onEnd: () => setHiraTtsOrbState('hidden'),
+            });
+        }
+
+        function stopMockInterviewSpeech() {
+            if (window.InterviewTTS && typeof window.InterviewTTS.stop === 'function') {
+                window.InterviewTTS.stop();
+            }
+            setHiraTtsOrbState('hidden');
+        }
+
         window.addEventListener('DOMContentLoaded', async () => {
             _restoreAdvisorContextFromCache();
             const cachedName = localStorage.getItem('career_bot_user_name');
@@ -435,9 +509,13 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             const qListEl = document.getElementById('resume_interview_questions_list');
             const qEmptyEl = document.getElementById('resume_interview_questions_empty');
             const isInvalidStatus = typeof data.status === 'string' && data.status.trim().toLowerCase() === 'invalid';
+            renderedQuestionCards = [];
             if (qListEl) {
                 qListEl.textContent = '';
                 qListEl.hidden = true;
+                if (qListEl.classList) {
+                    qListEl.classList.remove('has-active-question');
+                }
             }
             if (qEmptyEl) {
                 qEmptyEl.hidden = true;
@@ -453,7 +531,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                 if (validQuestions.length > 0) {
                     validQuestions.forEach((item, idx) => {
                         const card = document.createElement('div');
-                        card.className = 'resume-record-card';
+                        card.className = 'resume-record-card resume-question-card';
 
                         const header = document.createElement('div');
                         header.className = 'resume-record-header';
@@ -481,6 +559,7 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                         card.appendChild(qText);
 
                         qListEl.appendChild(card);
+                        renderedQuestionCards.push(card);
                     });
                     qListEl.hidden = false;
                 } else if (qEmptyEl) {
@@ -513,12 +592,6 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
             resumeStatusEl.className = 'resume-status';
             if (type === 'error') resumeStatusEl.classList.add('is-error');
             else if (type === 'success') resumeStatusEl.classList.add('is-success');
-        }
-
-        function stopMockInterviewSpeech() {
-            if (window.InterviewTTS && typeof window.InterviewTTS.stop === 'function') {
-                window.InterviewTTS.stop();
-            }
         }
 
         function handleResumeFileSelection(file) {
@@ -694,8 +767,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                             setResumeStatus('Resume analyzed successfully.', 'success');
                         }
                         renderResumeAnalysis(cachedData);
-                        if (cachedStatus !== 'invalid' && window.InterviewTTS && typeof window.InterviewTTS.speakQuestions === 'function') {
-                            window.InterviewTTS.speakQuestions(cachedData.interview_questions);
+                        if (cachedStatus !== 'invalid') {
+                            speakInterviewQuestionsWithOrb(cachedData.interview_questions);
                         }
                         return;
                     }
@@ -740,8 +813,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
                         }
 
                         renderResumeAnalysis(data);
-                        if (statusVal !== 'invalid' && window.InterviewTTS && typeof window.InterviewTTS.speakQuestions === 'function') {
-                            window.InterviewTTS.speakQuestions(data.interview_questions);
+                        if (statusVal !== 'invalid') {
+                            speakInterviewQuestionsWithOrb(data.interview_questions);
                         }
                     }
                 } catch (e) {
@@ -893,9 +966,8 @@ let currentUserId = localStorage.getItem('career_bot_user_id') || null;
         }
 
         function resetMockInterviewState() {
-            if (window.InterviewTTS && typeof window.InterviewTTS.stop === 'function') {
-                window.InterviewTTS.stop();
-            }
+            stopMockInterviewSpeech();
+            renderedQuestionCards = [];
             const panel = document.getElementById('resume_analysis_panel');
             if (panel) panel.hidden = true;
             const statusEl = document.getElementById('resume_status');
@@ -1718,9 +1790,7 @@ async function startRaceAttempt() {
         }
 
         function closeMockInterviewModal() {
-            if (window.InterviewTTS && typeof window.InterviewTTS.stop === 'function') {
-                window.InterviewTTS.stop();
-            }
+            stopMockInterviewSpeech();
             const overlay = document.getElementById('mock_interview_modal_overlay');
             if (!overlay || !overlay.classList.contains('open')) return;
             overlay.classList.remove('open');

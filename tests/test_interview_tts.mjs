@@ -194,6 +194,7 @@ test('app.js integration: Start Mock Interview speaks questions, avoids duplicat
             id,
             hidden: false,
             disabled: false,
+            style: {},
             textContent: '',
             value: '',
             files: [],
@@ -325,21 +326,48 @@ test('app.js integration: Start Mock Interview speaks questions, avoids duplicat
     assert.equal(env.utterances.length, 1);
     assert.equal(env.utterances[0].text, 'Tell me about yourself.');
 
+    // Orb starts visible in idle state until utterance.onstart fires, then becomes active
+    const orbWrap = makeEl('hira_tts_orb_wrap');
+    const orbLabel = makeEl('hira_tts_orb_label');
+    const qBadge = makeEl('hira_tts_question_badge');
+    const qListEl = makeEl('resume_interview_questions_list');
+    assert.equal(orbWrap.hidden, false);
+    assert.equal(orbWrap.classList.contains('is-speaking'), false);
+    assert.equal(orbLabel.textContent, 'Waiting for next question...');
+    env.utterances[0].onstart();
+    assert.equal(orbWrap.classList.contains('is-speaking'), true);
+    assert.equal(orbLabel.textContent, 'Hira is speaking...');
+    assert.equal(qBadge.textContent, 'Question 1 of 2');
+    assert.equal(qBadge.hidden, false);
+    assert.equal(qListEl.classList.contains('has-active-question'), true);
+
     // Repeated Start click with same file -> does not re-fetch or create duplicate speech
     await startBtn.dispatch('click');
     assert.equal(fetchCalls, 1, `Expected fetch to be called, status="${makeEl('resume_status').textContent}"`);
     assert.equal(env.utterances.length, 1);
 
-    // Q1 finishes -> Q2 starts automatically
+    // Q1 finishes -> orb returns to idle during pause, Q2 queued, then Q2 onstart activates orb again
     env.utterances[0].onend();
+    assert.equal(orbWrap.hidden, false);
+    assert.equal(orbWrap.classList.contains('is-speaking'), false);
+    assert.equal(orbLabel.textContent, 'Waiting for next question...');
+    assert.equal(qListEl.classList.contains('has-active-question'), false);
     assert.equal(env.utterances.length, 2);
     assert.equal(env.utterances[1].text, 'Explain Python decorators.');
+    env.utterances[1].onstart();
+    assert.equal(orbWrap.classList.contains('is-speaking'), true);
+    assert.equal(qBadge.textContent, 'Question 2 of 2');
+    assert.equal(qListEl.classList.contains('has-active-question'), true);
 
-    // Closing the modal stops speech
+    // Closing the modal stops speech and hides the orb
     const cancelsBeforeClose = env.getCancelCount();
     context.closeMockInterviewModal();
     assert.equal(env.getCancelCount(), cancelsBeforeClose + 1);
     assert.equal(context.InterviewTTS.isSpeaking(), false);
+    assert.equal(orbWrap.hidden, true);
+    assert.equal(orbWrap.classList.contains('is-speaking'), false);
+    assert.equal(qBadge.hidden, true);
+    assert.equal(qListEl.classList.contains('has-active-question'), false);
 
     // Leaving page (pagehide) also calls stop
     const cancelsBeforeLeave = env.getCancelCount();
@@ -347,4 +375,58 @@ test('app.js integration: Start Mock Interview speaks questions, avoids duplicat
         fn();
     }
     assert.equal(env.getCancelCount(), cancelsBeforeLeave + 1);
+});
+
+test('lifecycle callbacks fire in order for completion, stop, and errors', () => {
+    const env = createMockSpeechEnv();
+    const speaker = InterviewTTS.createInterviewSpeaker({
+        speechSynthesis: env.speechSynthesis,
+        SpeechSynthesisUtterance: env.SpeechSynthesisUtterance,
+    });
+
+    const events = [];
+    const callbacks = {
+        onStart: (p) => events.push(['start', p.total]),
+        onQuestionStart: (p) => events.push(['qStart', p.index]),
+        onQuestionEnd: (p) => events.push(['qEnd', p.index]),
+        onEnd: (p) => events.push(['end', p.reason]),
+    };
+
+    // Normal completion across 2 questions
+    speaker.speakQuestions(makeQuestions(2), callbacks);
+    env.utterances[0].onstart();
+    env.utterances[0].onend();
+    env.utterances[1].onstart();
+    env.utterances[1].onend();
+    assert.deepEqual(events, [
+        ['start', 2],
+        ['qStart', 0],
+        ['qEnd', 0],
+        ['qStart', 1],
+        ['qEnd', 1],
+        ['end', 'completed'],
+    ]);
+
+    // Stop mid-speech
+    events.length = 0;
+    speaker.speakQuestions(makeQuestions(2), callbacks);
+    env.utterances[2].onstart();
+    speaker.stop();
+    assert.deepEqual(events, [
+        ['start', 2],
+        ['qStart', 0],
+        ['end', 'stopped'],
+    ]);
+
+    // Fatal error ('canceled')
+    events.length = 0;
+    speaker.speakQuestions(makeQuestions(2), callbacks);
+    env.utterances[3].onstart();
+    env.utterances[3].onerror({ error: 'canceled' });
+    assert.deepEqual(events, [
+        ['start', 2],
+        ['qStart', 0],
+        ['qEnd', 0],
+        ['end', 'canceled'],
+    ]);
 });
