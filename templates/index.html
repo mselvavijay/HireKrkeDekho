@@ -874,6 +874,16 @@
                     </label>
                     <button type="button" id="resume_upload_btn" class="btn-resume btn-resume-full">Upload Resume</button>
                 </div>
+                <div id="mock_interview_start_controls" class="resume-start-controls" hidden>
+                    <input
+                        type="text"
+                        id="target_role_input"
+                        maxlength="120"
+                        placeholder="Enter target role for better interview experience"
+                        aria-label="Target role"
+                    />
+                    <button type="button" id="start_mock_interview_btn" class="btn-resume btn-resume-full">Start Mock Interview</button>
+                </div>
                 <div id="resume_status" class="resume-status" aria-live="polite"></div>
                 <div id="resume_analysis_panel" class="resume-analysis-panel" hidden>
                     <div class="resume-analysis-section" id="resume_candidate_section">
@@ -891,7 +901,7 @@
                                 <dt>Graduation Year</dt>
                                 <dd id="resume_graduation_year"></dd>
                             </div>
-                            <div class="resume-meta-item" id="resume_target_role_row">
+                            <div class="resume-meta-item" id="resume_target_role_row" hidden>
                                 <dt>Target Role</dt>
                                 <dd id="resume_target_role"></dd>
                             </div>
@@ -959,6 +969,37 @@
                             <p id="resume_ctx_interview_focus_empty" class="resume-empty-note" hidden>No interview focus areas identified.</p>
                         </div>
                     </div>
+                    <section class="resume-analysis-section" id="resume_interview_questions_section">
+                        <h4 class="resume-analysis-heading">Interview Questions</h4>
+                        <div id="hira_tts_orb_wrap" class="hira-tts-orb-wrap" hidden aria-live="polite">
+                            <div class="hira-interviewer-stage">
+                                <div class="hira-orb-aura" aria-hidden="true"></div>
+                                <div class="hira-orb-pulse-ring hira-orb-pulse-ring--outer" aria-hidden="true"></div>
+                                <div class="hira-orb-pulse-ring hira-orb-pulse-ring--inner" aria-hidden="true"></div>
+                                <div class="hira-tts-orb-ring">
+                                    <img src="/static/hira-orb.png" alt="Hira AI" class="hira-tts-orb-img" width="100" height="100">
+                                </div>
+                            </div>
+                            <div class="hira-interviewer-meta">
+                                <div class="hira-interviewer-identity">
+                                    <span class="hira-interviewer-name">Hira AI</span>
+                                    <span id="hira_tts_question_badge" class="hira-question-badge" hidden></span>
+                                </div>
+                                <div class="hira-status-row">
+                                    <div class="hira-waveform" aria-hidden="true">
+                                        <span class="hira-wave-bar"></span>
+                                        <span class="hira-wave-bar"></span>
+                                        <span class="hira-wave-bar"></span>
+                                        <span class="hira-wave-bar"></span>
+                                        <span class="hira-wave-bar"></span>
+                                    </div>
+                                    <span id="hira_tts_orb_label" class="hira-tts-orb-label">Hira is speaking...</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="resume_interview_questions_list" class="resume-record-list" hidden></div>
+                        <p id="resume_interview_questions_empty" class="resume-empty-note" hidden>No interview questions generated for this resume.</p>
+                    </section>
                 </div>
             </div>
         </div>
@@ -1094,7 +1135,9 @@
 
     <!-- Application Script -->
     <!-- Application Script -->
-    <script src="/static/app.js?v=20261214-race-fix" defer></script>
+    <script src="/static/resume_cache.js?v=20261226-resume-cache" defer></script>
+    <script src="/static/interview_tts.js" defer></script>
+    <script src="/static/app.js?v=20261226-resume-cache" defer></script>
     <script>
         (function () {
             if (!window.matchMedia || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;

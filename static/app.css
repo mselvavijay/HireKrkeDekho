@@ -742,7 +742,7 @@
 
 /* Mock Interview Setup Modal */
 .auth-modal.mock-interview-modal {
-    max-width: 600px;
+    max-width: min(92vw, 1120px);
     max-height: 85vh;
     max-height: 85dvh;
     display: flex;
@@ -865,6 +865,11 @@
     flex-direction: column;
     gap: 12px;
 }
+
+.resume-analysis-panel[hidden],
+.resume-start-controls[hidden] {
+    display: none !important;
+}
 .resume-analysis-section {
     padding: 12px 14px;
     border: 1px solid var(--border-highlight);
@@ -893,6 +898,9 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+}
+.resume-meta-item[hidden] {
+    display: none !important;
 }
 .resume-meta-item dt {
     font-size: 0.72rem;
@@ -1014,6 +1022,258 @@
 @media (max-width: 520px) {
     .resume-meta-grid {
         grid-template-columns: 1fr;
+    }
+    .hira-tts-orb-wrap {
+        padding: 16px 14px;
+        gap: 12px;
+    }
+    .hira-interviewer-stage {
+        width: 128px;
+        height: 128px;
+    }
+    .hira-tts-orb-ring,
+    .hira-tts-orb-img {
+        width: 105px;
+        height: 105px;
+    }
+}
+
+/* Hira AI Interviewer Stage */
+.hira-tts-orb-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 12px;
+    padding: 16px 20px;
+    border-radius: var(--radius-lg, 16px);
+    border: 1px solid rgba(76, 141, 255, 0.24);
+    background: radial-gradient(circle at 50% 35%, rgba(31, 107, 255, 0.16) 0%, rgba(10, 18, 36, 0.85) 70%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.hira-tts-orb-wrap[hidden] {
+    display: none !important;
+}
+
+.hira-interviewer-stage {
+    position: relative;
+    width: 172px;
+    height: 172px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.hira-orb-aura {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(31, 107, 255, 0.3) 0%, rgba(56, 189, 248, 0.1) 55%, transparent 75%);
+    opacity: 0.45;
+    transform: scale(0.92);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+    pointer-events: none;
+}
+
+.hira-orb-pulse-ring {
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(76, 141, 255, 0.38);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.hira-tts-orb-ring {
+    position: relative;
+    z-index: 2;
+    width: 145px;
+    height: 145px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 22px rgba(31, 107, 255, 0.24);
+    transition: box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+.hira-tts-orb-img {
+    width: 145px;
+    height: 145px;
+    border-radius: 50%;
+    object-fit: cover;
+    mix-blend-mode: screen;
+    display: block;
+}
+
+.hira-tts-orb-wrap.is-speaking .hira-orb-aura {
+    opacity: 1;
+    animation: hiraOrbAuraExpand 2.2s ease-in-out infinite;
+}
+
+.hira-tts-orb-wrap.is-speaking .hira-orb-pulse-ring--inner {
+    animation: hiraOrbRingPulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.hira-tts-orb-wrap.is-speaking .hira-orb-pulse-ring--outer {
+    animation: hiraOrbRingPulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) 0.75s infinite;
+}
+
+.hira-tts-orb-wrap.is-speaking .hira-tts-orb-ring {
+    box-shadow: 0 0 36px rgba(31, 107, 255, 0.62), 0 0 72px rgba(56, 189, 248, 0.32);
+    animation: hiraOrbSpeakPulse 2.2s ease-in-out infinite;
+}
+
+.hira-interviewer-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.hira-interviewer-identity {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.hira-interviewer-name {
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: #ffffff;
+}
+
+.hira-question-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: rgba(31, 107, 255, 0.18);
+    border: 1px solid rgba(76, 141, 255, 0.4);
+    color: #93c5fd;
+}
+
+.hira-question-badge[hidden] {
+    display: none !important;
+}
+
+.hira-status-row {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.hira-waveform {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+}
+
+.hira-wave-bar {
+    width: 4px;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.45);
+    transition: height 0.2s ease, background-color 0.2s ease;
+}
+
+.hira-tts-orb-wrap.is-speaking .hira-wave-bar {
+    background: #60a5fa;
+    animation: hiraWaveEqualizer 1.05s ease-in-out infinite;
+}
+
+.hira-tts-orb-wrap.is-speaking .hira-wave-bar:nth-child(2) { animation-delay: 0.15s; }
+.hira-tts-orb-wrap.is-speaking .hira-wave-bar:nth-child(3) { animation-delay: 0.3s; }
+.hira-tts-orb-wrap.is-speaking .hira-wave-bar:nth-child(4) { animation-delay: 0.18s; }
+.hira-tts-orb-wrap.is-speaking .hira-wave-bar:nth-child(5) { animation-delay: 0.35s; }
+
+.hira-tts-orb-label {
+    font-size: 0.86rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.hira-tts-orb-wrap.is-speaking .hira-tts-orb-label {
+    color: #bfdbfe;
+    font-weight: 600;
+}
+
+/* Active vs secondary interview question cards */
+.resume-question-card {
+    transition: opacity 0.25s ease, border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.resume-record-list.has-active-question .resume-question-card {
+    opacity: 0.58;
+}
+
+.resume-record-list.has-active-question .resume-question-card.is-active-question {
+    opacity: 1;
+    border-color: rgba(76, 141, 255, 0.65);
+    background: rgba(31, 107, 255, 0.1);
+    box-shadow: 0 0 0 1px rgba(76, 141, 255, 0.25), 0 8px 24px rgba(15, 23, 42, 0.45);
+}
+
+@keyframes hiraOrbSpeakPulse {
+    0%, 100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.05);
+    }
+}
+
+@keyframes hiraOrbAuraExpand {
+    0%, 100% {
+        transform: scale(0.92);
+        opacity: 0.65;
+    }
+    50% {
+        transform: scale(1.12);
+        opacity: 1;
+    }
+}
+
+@keyframes hiraOrbRingPulse {
+    0% {
+        transform: scale(0.86);
+        opacity: 0.72;
+    }
+    100% {
+        transform: scale(1.38);
+        opacity: 0;
+    }
+}
+
+@keyframes hiraWaveEqualizer {
+    0%, 100% {
+        height: 5px;
+    }
+    50% {
+        height: 20px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hira-tts-orb-wrap.is-speaking .hira-orb-aura,
+    .hira-tts-orb-wrap.is-speaking .hira-orb-pulse-ring--inner,
+    .hira-tts-orb-wrap.is-speaking .hira-orb-pulse-ring--outer,
+    .hira-tts-orb-wrap.is-speaking .hira-tts-orb-ring,
+    .hira-tts-orb-wrap.is-speaking .hira-wave-bar {
+        animation: none;
+    }
+    .hira-tts-orb-wrap.is-speaking .hira-wave-bar {
+        height: 13px;
     }
 }
 .resume-extracted-details {
@@ -3324,7 +3584,7 @@
         /* 3. CENTER BODY: EMPTY STATE (Editorial, clean, generous whitespace) */
         .center-empty-hero {
             width: 100%;
-            max-width: 760px;
+            max-width: min(100%, 960px);
             padding: 56px 28px 24px;
             display: flex;
             flex-direction: column;
@@ -3474,7 +3734,7 @@
         /* 4. ACTIVE CONVERSATION THREAD (Linear-style clean stream) */
         .messages-container {
             width: 100%;
-            max-width: 1120px;
+            max-width: min(100%, 1320px);
             padding: 28px 32px;
             display: flex;
             flex-direction: column;
@@ -3822,7 +4082,7 @@
         /* 5. COMPOSER (Floating Linear-style command input) */
         .composer-container {
             width: 100%;
-            max-width: 1120px;
+            max-width: min(100%, 1320px);
             padding: 0 32px 22px;
             margin: 0 auto;
             box-sizing: border-box;

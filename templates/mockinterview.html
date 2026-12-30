@@ -87,6 +87,67 @@
             color: #ffffff !important;
             text-shadow: 0 0 14px rgba(56, 189, 248, 0.85), 0 0 24px rgba(31, 107, 255, 0.65);
         }
+        .mi-target-role-group {
+            margin-top: 18px;
+            margin-bottom: 0;
+        }
+        .mi-target-role-label {
+            color: #e2e8f0;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        .mi-target-role-input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 12px 14px;
+            border-radius: var(--radius-md, 10px);
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            background: rgba(255, 255, 255, 0.03);
+            color: #f8fafc;
+            font-family: inherit;
+            font-size: 0.9rem;
+            line-height: 1.4;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+        }
+        .mi-target-role-input::placeholder {
+            color: #94a3b8;
+            opacity: 0.85;
+        }
+        .mi-target-role-input:focus {
+            outline: none;
+            border-color: rgba(56, 189, 248, 0.75);
+            background: rgba(255, 255, 255, 0.05);
+            box-shadow: 0 0 0 3px rgba(31, 107, 255, 0.2);
+        }
+        .mi-start-btn {
+            margin-top: 18px;
+        }
+        .mi-json-panel {
+            margin-top: 16px;
+            padding: 14px;
+            border-radius: var(--radius-md, 10px);
+            border: 1px solid rgba(148, 163, 184, 0.24);
+            background: rgba(6, 13, 26, 0.72);
+        }
+        .mi-json-title {
+            margin: 0 0 8px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #93c5fd;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+        }
+        .mi-json-pre {
+            margin: 0;
+            max-height: 320px;
+            overflow: auto;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            font-size: 0.82rem;
+            line-height: 1.5;
+            color: #e2e8f0;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
     </style>
 </head>
 <body style="margin:0; min-height:100vh; background:radial-gradient(circle at 50% 20%, #0f2747 0%, #060d1a 70%); color:#f8fafc; font-family:'Poppins',sans-serif;">
@@ -101,7 +162,7 @@
         </nav>
     </header>
 
-    <main style="max-width:680px; margin:32px auto 64px; padding:0 24px; text-align:center;">
+    <main style="max-width:min(92vw, 1280px); margin:32px auto 64px; padding:0 24px; text-align:center;">
         <img class="mi-orb" src="/static/hira-orb.png" alt="HIRA" width="68" height="68">
         <h1 style="font-size:2rem; font-weight:700; margin:0 0 8px;">Mock Interview Setup</h1>
         <p style="color:#94a3b8; font-size:0.95rem; margin:0 0 28px;">Upload your resume (PDF, DOCX, or TXT) to extract your skills and personalize your mock interview.</p>
@@ -122,7 +183,134 @@
                     <span>Upload Resume</span>
                 </button>
             </div>
+            <div id="mock_interview_start_controls" class="resume-start-controls" hidden style="margin-top:14px;">
+                <input
+                    type="text"
+                    id="target_role_input"
+                    maxlength="120"
+                    placeholder="Enter target role for better interview experience"
+                    aria-label="Target role"
+                    style="width:100%; box-sizing:border-box; padding:10px 12px; margin-bottom:10px; border-radius:8px; border:1px solid rgba(148,163,184,0.3); background:#0a192f; color:#e2e8f0; font-size:0.95rem;"
+                />
+                <button type="button" id="start_mock_interview_btn" class="btn-resume btn-resume-full mi-upload-btn">Start Mock Interview</button>
+            </div>
             <div id="resume_status" class="resume-status" aria-live="polite" style="margin-top:14px;"></div>
+            <div id="resume_analysis_panel" class="resume-analysis-panel" hidden>
+                <div class="resume-analysis-section" id="resume_candidate_section">
+                    <h4 class="resume-analysis-heading">Candidate Information</h4>
+                    <dl class="resume-meta-grid">
+                        <div class="resume-meta-item" id="resume_validation_row">
+                            <dt>Validation Status</dt>
+                            <dd><span id="resume_meta_validation" class="resume-category-badge"></span></dd>
+                        </div>
+                        <div class="resume-meta-item" id="resume_category_row">
+                            <dt>Candidate Category</dt>
+                            <dd><span id="resume_candidate_category" class="resume-category-badge"></span></dd>
+                        </div>
+                        <div class="resume-meta-item" id="resume_graduation_year_row">
+                            <dt>Graduation Year</dt>
+                            <dd id="resume_graduation_year"></dd>
+                        </div>
+                        <div class="resume-meta-item" id="resume_target_role_row" hidden>
+                            <dt>Target Role</dt>
+                            <dd id="resume_target_role"></dd>
+                        </div>
+                    </dl>
+                </div>
+                <div class="resume-analysis-section" id="resume_skills_section">
+                    <h4 class="resume-analysis-heading">Skills</h4>
+                    <div class="resume-subblock">
+                        <div class="resume-subblock-label">Programming Languages</div>
+                        <div id="resume_skills_languages" class="resume-skill-chips"></div>
+                        <p id="resume_skills_languages_empty" class="resume-empty-note" hidden>No programming languages listed.</p>
+                    </div>
+                    <div class="resume-subblock">
+                        <div class="resume-subblock-label">Frameworks</div>
+                        <div id="resume_skills_frameworks" class="resume-skill-chips"></div>
+                        <p id="resume_skills_frameworks_empty" class="resume-empty-note" hidden>No frameworks listed.</p>
+                    </div>
+                    <div class="resume-subblock">
+                        <div class="resume-subblock-label">Tools and Libraries</div>
+                        <div id="resume_skills_tools" class="resume-skill-chips"></div>
+                        <p id="resume_skills_tools_empty" class="resume-empty-note" hidden>No tools or libraries listed.</p>
+                    </div>
+                    <div class="resume-subblock">
+                        <div class="resume-subblock-label">Concepts</div>
+                        <div id="resume_skills_concepts" class="resume-skill-chips"></div>
+                        <p id="resume_skills_concepts_empty" class="resume-empty-note" hidden>No concepts listed.</p>
+                    </div>
+                </div>
+                <div class="resume-analysis-section" id="resume_experience_section">
+                    <h4 class="resume-analysis-heading">Experience</h4>
+                    <div id="resume_experience_list" class="resume-record-list" hidden></div>
+                    <p id="resume_experience_empty" class="resume-empty-note" hidden>No work or internship experience detected.</p>
+                </div>
+                <div class="resume-analysis-section" id="resume_projects_section">
+                    <h4 class="resume-analysis-heading">Projects</h4>
+                    <div id="resume_projects_list" class="resume-record-list" hidden></div>
+                    <p id="resume_projects_empty" class="resume-empty-note" hidden>No projects detected.</p>
+                </div>
+                <div class="resume-analysis-section" id="resume_achievements_section">
+                    <h4 class="resume-analysis-heading">Achievements</h4>
+                    <ul id="resume_achievements_list" class="resume-evidence-list" hidden></ul>
+                    <p id="resume_achievements_empty" class="resume-empty-note" hidden>No achievements detected.</p>
+                </div>
+                <div class="resume-analysis-section" id="resume_interview_context_section">
+                    <h4 class="resume-analysis-heading">Interview Context</h4>
+                    <dl class="resume-meta-grid">
+                        <div class="resume-meta-item">
+                            <dt>Experience Level</dt>
+                            <dd id="resume_ctx_experience_level"></dd>
+                        </div>
+                    </dl>
+                    <div class="resume-subblock">
+                        <div class="resume-subblock-label">Primary Domains</div>
+                        <div id="resume_ctx_primary_domains" class="resume-skill-chips"></div>
+                        <p id="resume_ctx_primary_domains_empty" class="resume-empty-note" hidden>No primary domains identified.</p>
+                    </div>
+                    <div class="resume-subblock">
+                        <div class="resume-subblock-label">Strongest Skills</div>
+                        <div id="resume_ctx_strongest_skills" class="resume-skill-chips"></div>
+                        <p id="resume_ctx_strongest_skills_empty" class="resume-empty-note" hidden>No strongest skills identified.</p>
+                    </div>
+                    <div class="resume-subblock">
+                        <div class="resume-subblock-label">Interview Focus</div>
+                        <div id="resume_ctx_interview_focus" class="resume-skill-chips"></div>
+                        <p id="resume_ctx_interview_focus_empty" class="resume-empty-note" hidden>No interview focus areas identified.</p>
+                    </div>
+                </div>
+                <section class="resume-analysis-section" id="resume_interview_questions_section">
+                    <h4 class="resume-analysis-heading">Interview Questions</h4>
+                    <div id="hira_tts_orb_wrap" class="hira-tts-orb-wrap" hidden aria-live="polite">
+                        <div class="hira-interviewer-stage">
+                            <div class="hira-orb-aura" aria-hidden="true"></div>
+                            <div class="hira-orb-pulse-ring hira-orb-pulse-ring--outer" aria-hidden="true"></div>
+                            <div class="hira-orb-pulse-ring hira-orb-pulse-ring--inner" aria-hidden="true"></div>
+                            <div class="hira-tts-orb-ring">
+                                <img src="/static/hira-orb.png" alt="Hira AI" class="hira-tts-orb-img" width="100" height="100">
+                            </div>
+                        </div>
+                        <div class="hira-interviewer-meta">
+                            <div class="hira-interviewer-identity">
+                                <span class="hira-interviewer-name">Hira AI</span>
+                                <span id="hira_tts_question_badge" class="hira-question-badge" hidden></span>
+                            </div>
+                            <div class="hira-status-row">
+                                <div class="hira-waveform" aria-hidden="true">
+                                    <span class="hira-wave-bar"></span>
+                                    <span class="hira-wave-bar"></span>
+                                    <span class="hira-wave-bar"></span>
+                                    <span class="hira-wave-bar"></span>
+                                    <span class="hira-wave-bar"></span>
+                                </div>
+                                <span id="hira_tts_orb_label" class="hira-tts-orb-label">Hira is speaking...</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="resume_interview_questions_list" class="resume-record-list" hidden></div>
+                    <p id="resume_interview_questions_empty" class="resume-empty-note" hidden>No interview questions generated for this resume.</p>
+                </section>
+            </div>
         </div>
     </main>
 
@@ -153,6 +341,8 @@
     </div>
 
     <div class="toast-container" id="toast_container" aria-live="polite"></div>
-    <script src="/static/app.js?v=20261214-consult-seo" defer></script>
+    <script src="/static/resume_cache.js?v=20261226-resume-cache" defer></script>
+    <script src="/static/interview_tts.js" defer></script>
+    <script src="/static/app.js?v=20261226-resume-cache" defer></script>
 </body>
 </html>

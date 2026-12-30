@@ -146,9 +146,9 @@ def hira_landing():
     return HTMLResponse(content=(TEMPLATES_DIR / "hira.html").read_text(encoding="utf-8"), status_code=200)
 
 # Mock interview is not available in production; uncomment for local development.
-# @app.get("/mock-interview", response_class=HTMLResponse)
-# def mock_interview_page():
-#     return HTMLResponse(content=(TEMPLATES_DIR / "mockinterview.html").read_text(encoding="utf-8"), status_code=200)
+@app.get("/mock-interview", response_class=HTMLResponse)
+def mock_interview_page():
+    return HTMLResponse(content=(TEMPLATES_DIR / "mockinterview.html").read_text(encoding="utf-8"), status_code=200)
 
 @app.get("/consultation", response_class=HTMLResponse)
 def consultation():

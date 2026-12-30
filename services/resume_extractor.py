@@ -171,12 +171,31 @@ _SECTION_ALIASES: dict[str, tuple[str, ...]] = {
         'awards',
         'certifications & achievements',
         'certifications and achievements',
+        'leadership & achievements',
+        'leadership and achievements',
+        'leadership',
+        'positions of responsibility',
+        'awards & achievements',
+        'awards and achievements',
+        'honors and awards',
+        'honours and awards',
+        'extracurricular activities',
+        'extracurriculars',
     ),
     'contact': (
         'contact',
         'contact details',
         'contact information',
         'personal details',
+    ),
+    'volunteering': (
+        'volunteering',
+        'volunteer experience',
+        'volunteer work',
+        'community service',
+    ),
+    'publications': (
+        'publications',
     ),
 }
 
@@ -276,6 +295,7 @@ _TITLE_LEVEL_PREFIX_RE = re.compile(
 )
 _BROAD_ROLE_KEYWORD_RE = re.compile(
     r'\b(?:software\s+engineer|developer|engineer|analyst|associate|'
+    r'intern|internship|trainee|apprentice|apprenticeship|co-?op|'
     r'consultant|architect|lead|manager|administrator|specialist|programmer|'
     r'scientist|officer|fellow|director|head|vp|president|chief|founder|partner|'
     r'coordinator|supervisor|executive|designer|writer|recruiter|accountant|auditor|'
@@ -307,8 +327,22 @@ _GENERIC_EMPLOYER_PLACEHOLDER_RE = re.compile(
     r'^\s*\[?(?:confidential|undisclosed)\s+(?:company|employer|client|organization)\]?\s*$',
     re.IGNORECASE,
 )
+_LOCATION_REGION_OR_COUNTRY = (
+    r'(?:[A-Z]{2}|state|country|remote|'
+    r'india|usa|u\.s\.a\.?|us|u\.s\.|united\s+states|uk|u\.k\.|united\s+kingdom|'
+    r'canada|australia|singapore|germany|france|netherlands|ireland|uae|u\.a\.e\.|united\s+arab\s+emirates|'
+    r'japan|switzerland|sweden|new\s+zealand|israel|malaysia|philippines|indonesia|'
+    r'andhra\s+pradesh|arunachal\s+pradesh|assam|bihar|chhattisgarh|goa|gujarat|haryana|'
+    r'himachal\s+pradesh|jharkhand|karnataka|kerala|madhya\s+pradesh|maharashtra|manipur|'
+    r'meghalaya|mizoram|nagaland|odisha|punjab|rajasthan|sikkim|tamil\s+nadu|telangana|'
+    r'tripura|uttar\s+pradesh|uttarakhand|west\s+bengal|delhi|new\s+delhi|ncr|chandigarh|'
+    r'puducherry|jammu\s+and\s+kashmir|ladakh)'
+)
 _LOCATION_LINE_RE = re.compile(
-    r'^[A-Za-z\s.-]+,\s*(?:[A-Z]{2}|state|usa|us|uk|country|remote)(?:\s+\d{5}(?:-\d{4})?)?$',
+    rf'^(?:'
+    rf'remote|'
+    rf'[A-Za-z][A-Za-z .-]*?(?:\s*,\s*[A-Za-z][A-Za-z .-]*?)?\s*(?:,|\|)\s*{_LOCATION_REGION_OR_COUNTRY}(?:\s+\d{{5,6}}(?:-\d{{4}})?)?'
+    rf')$',
     re.IGNORECASE,
 )
 _MONTH_NAME_PATTERN = (
@@ -360,6 +394,33 @@ _RESPONSIBILITY_ACTION_START_RE = re.compile(
 )
 _SKILL_CATEGORY_PREFIX_RE = re.compile(
     r'^(?!https?://)[A-Za-z][A-Za-z0-9 &/+._-]{0,40}\s*:\s*',
+)
+_SKILL_CATEGORY_NOUN = (
+    r'(?:backend|frontend|tools|cloud|frameworks|libraries|databases|storage|'
+    r'devops|ai|data|productivity|strategy|research|technical|languages|'
+    r'analytics|product|design|testing|qa|security|platforms|skills|competencies)'
+)
+_COLONLESS_SKILL_CATEGORY_LABELS = (
+    rf'(?:'
+    rf'{_SKILL_CATEGORY_NOUN}\s*&\s*{_SKILL_CATEGORY_NOUN}|'
+    r'programming\s+languages'
+    r')'
+)
+_COLONLESS_SKILL_CATEGORY_PREFIX_RE = re.compile(
+    rf'^{_COLONLESS_SKILL_CATEGORY_LABELS}\s+',
+    re.IGNORECASE,
+)
+_STANDALONE_SKILL_CATEGORY_HEADER_RE = re.compile(
+    rf'^(?:{_COLONLESS_SKILL_CATEGORY_LABELS}|data)\s*$',
+    re.IGNORECASE,
+)
+_EMBEDDED_SKILL_CATEGORY_RE = re.compile(
+    rf'\s+{_COLONLESS_SKILL_CATEGORY_LABELS}\s+',
+    re.IGNORECASE,
+)
+_PAREN_TECH_GROUP_RE = re.compile(
+    r'^(?:vector\s+databases|databases|frameworks|tools|libraries|languages|cloud)\s*\(([^()]+)\)$',
+    re.IGNORECASE,
 )
 _NON_TECH_CATEGORY_RE = re.compile(
     r'^(?:(?:soft|interpersonal|personal|behavioral|non[\s-]*technical|spoken|academic|education|honors?|awards?|hobbies|interests?|extra[\s-]*curricular|responsibilit(?:y|ies)|tasks?|operations?|duties)\b[A-Za-z0-9\s&/,-]{0,50})\s*:\s*',
@@ -465,10 +526,22 @@ _PROJECT_TECH_LINE_RE = re.compile(
     r'^(?:tech(?:nologies(?:\s+used)?|\s*stack)?|tools?(?:\s*used)?|built\s+with|stack)\s*:\s*(.+)$',
     re.IGNORECASE,
 )
+_PROJECT_MODEL_OR_ALGO_LINE_RE = re.compile(
+    r'^(?:models?(?:\s*used)?|algorithms?)\s*:\s*(.+)$',
+    re.IGNORECASE,
+)
 _PROJECT_META_LINE_RE = re.compile(
     r'^(?:tech(?:nologies(?:\s+used)?|\s*stack)?|tools?(?:\s*used)?|built\s+with|stack|'
     r'models?(?:\s*used)?|algorithms?|frameworks?|'
-    r'github|git|repo(?:sitory)?|link|url|demo|live|duration|role|team\s*size)\s*:\s*(.*)$',
+    r'github(?:\s+repo(?:sitory)?|\s+link)?|git|repo(?:sitory)?(?:\s+link)?|source\s+code|'
+    r'(?:live\s+)?demo|link|url|domain|duration|(?:project\s+)?period|timeline|dates?|role|team\s*size)\s*:\s*(.*)$',
+    re.IGNORECASE,
+)
+_PROJECT_META_HEADING_ONLY_RE = re.compile(
+    r'^(?:tech(?:nologies(?:\s+used)?|\s*stack)?|tools?(?:\s*used)?|built\s+with|stack|'
+    r'models?(?:\s+used)?|algorithms?|frameworks?|'
+    r'github(?:\s+repo(?:sitory)?|\s+link)?|git|repo(?:sitory)?(?:\s+link)?|source\s+code|'
+    r'(?:live\s+)?demo|link|url|domain|duration|(?:project\s+)?period|timeline|dates?|role|team\s*size)\s*:?\s*$',
     re.IGNORECASE,
 )
 _PROJECT_NUMBERED_HEADING_RE = re.compile(r'^\d+[.)]\s+(.+)$')
@@ -507,10 +580,22 @@ _RESULT_HINT_RE = re.compile(
 )
 _QUANTITATIVE_DETAIL_RE = re.compile(
     r'\b\d[\d,]*\+\s+[A-Za-z][A-Za-z0-9/+_-]*'
-    r'(?:\s+(?!with\b|using\b|for\b|and\b|or\b|in\b|on\b|to\b|of\b|over\b|across\b|from\b|by\b)[A-Za-z][A-Za-z0-9/+_-]*){0,2}'
+    r'(?:\s+(?!with\b|using\b|for\b|and\b|or\b|in\b|on\b|to\b|of\b|over\b|across\b|from\b|by\b|'
+    r'while\b|when\b|where\b|that\b|which\b|as\b|who\b|after\b|before\b)[A-Za-z][A-Za-z0-9/+_-]*){0,2}'
     r'|\b\d[\d,]*\s+(?:image\s+samples?|images?|samples?|documents?(?:/text\s+samples?)?|'
     r'responsive\s+pages?|pages?|rest\s+apis?|apis?|endpoints?|microservices?|models?|'
     r'datasets?|users?|records?|rows?|tables?|modules?|components?|features?)\b',
+    re.IGNORECASE,
+)
+_QUANTITATIVE_METRIC_EVIDENCE_RE = re.compile(
+    r'(?:'
+    r'\b\d+(?:\.\d+)?\s*%'
+    r'|\b\d+(?:\.\d+)?\s*x\b'
+    r'|\b\d+(?:\.\d+)?\s*(?:ms|s|sec|secs|seconds?|min|mins|minutes?|hrs?|hours?|days?|db|fps|gb|mb|kb|rps|qps|tps|tokens?/s)\b'
+    r'|\b(?:accuracy|precision|recall|f1(?:-score)?|psnr|ssim|bleu|rouge|latency|throughput|speedup|score|auc|rmse|mae|mse)\b[^.!?\n]{0,20}\b\d+(?:\.\d+)?'
+    r'|\b\d+(?:\.\d+)?[^.!?\n]{0,20}\b(?:accuracy|precision|recall|f1(?:-score)?|psnr|ssim|bleu|rouge|latency|throughput|speedup|score|auc|rmse|mae|mse|improvement|reduction|increase|faster|higher|lower|better|clearer|gain|boost)\b'
+    r'|\b(?:by|from|to|under|below|above|over|within|up\s+to|approx\.?|approximately)\s+~?\d+(?:\.\d+)?\b'
+    r')',
     re.IGNORECASE,
 )
 _PROJECT_URL_RE = re.compile(r'https?://\S+|(?:www\.)?github\.com/\S*', re.IGNORECASE)
@@ -519,7 +604,8 @@ _DOMAIN_LABEL_RE = re.compile(
     r'(?:deep\s+learning|machine\s+learning|generative\s+ai|artificial\s+intelligence|ai\s*/\s*ml|'
     r'computer\s+vision|nlp|natural\s+language\s+processing|data\s+science|'
     r'full[\s-]*stack(?:\s+web)?\s+development|web\s+development|frontend\s+development|'
-    r'backend\s+development|mobile\s+development|cloud\s+computing|devops)'
+    r'backend\s+development|mobile\s+development|cloud\s+computing|devops|'
+    r'multi[\s-]*agent\s+systems|speech\s+processing)'
     r'(?:\s*(?:/|&)\s*(?:deep\s+learning|machine\s+learning|generative\s+ai|artificial\s+intelligence|'
     r'computer\s+vision|nlp|natural\s+language\s+processing|data\s+science|web\s+development|'
     r'full[\s-]*stack(?:\s+web)?\s+development))?'
@@ -532,7 +618,8 @@ _DOMAIN_LABEL_CORE = (
     r'(?:deep\s+learning|machine\s+learning|generative\s+ai|artificial\s+intelligence|ai\s*/\s*ml|'
     r'computer\s+vision|nlp|natural\s+language\s+processing|data\s+science|'
     r'full[\s-]*stack(?:\s+web)?\s+development|web\s+development|frontend\s+development|'
-    r'backend\s+development|mobile\s+development|cloud\s+computing|devops)'
+    r'backend\s+development|mobile\s+development|cloud\s+computing|devops|'
+    r'multi[\s-]*agent\s+systems|speech\s+processing)'
 )
 _TRAILING_DOMAIN_LABEL_RE = re.compile(
     r'\s+(?P<label>' + _DOMAIN_LABEL_CORE
@@ -552,11 +639,15 @@ _CONTINUATION_TAIL_RE = re.compile(
     r'(?:[,;(\-–—]|\b(?:and|or|with|using|for|of|in|to|on|from|across|via|by|the|a|an))$',
     re.IGNORECASE,
 )
+_CLASSICAL_ML_ALGORITHMS: set[str] = {
+    'Decision Tree', 'Random Forest', 'Logistic Regression', 'Linear Regression',
+    'SVM', 'K-Means', 'Gradient Boosting',
+}
 _MODEL_OR_ALGORITHM_SKILLS: set[str] = {
     'SRCNN', 'CNN', 'RNN', 'LSTM', 'GAN', 'ResNet', 'YOLO',
     'T5', 'BERT', 'RoBERTa', 'GPT', 'LLaMA', 'LLM',
     'Transformer models', 'Transformers', 'XGBoost', 'LightGBM',
-}
+} | _CLASSICAL_ML_ALGORITHMS
 
 # Canonical technical skills for extracting explicit technologies from the Projects section.
 _KNOWN_TECH_SKILLS: tuple[str, ...] = (
@@ -573,13 +664,16 @@ _KNOWN_TECH_SKILLS: tuple[str, ...] = (
     'JWT', 'OAuth', 'WebSockets', 'Socket.IO',
     'TensorFlow', 'PyTorch', 'Keras', 'Scikit-learn', 'Pandas', 'NumPy', 'SciPy',
     'Matplotlib', 'Seaborn', 'OpenCV', 'XGBoost', 'LightGBM',
+    'Decision Tree', 'Random Forest', 'Logistic Regression', 'Linear Regression',
+    'SVM', 'K-Means', 'Gradient Boosting',
     'SRCNN', 'CNN', 'RNN', 'LSTM', 'GAN', 'ResNet', 'YOLO',
     'T5', 'BERT', 'RoBERTa', 'GPT', 'LLaMA', 'LLM',
     'Transformer models', 'Transformers', 'Hugging Face', 'LangChain',
     'Natural Language Processing', 'NLP', 'Information retrieval',
     'Computer Vision', 'Machine Learning', 'Deep Learning', 'Artificial Intelligence', 'RAG',
     'NLTK', 'spaCy', 'FAISS', 'ChromaDB', 'Pinecone',
-    'Power BI', 'Tableau', 'Spark', 'Hadoop', 'Airflow', 'Jest', 'Pytest', 'Selenium', 'Playwright',
+    'Power BI', 'Tableau', 'MS Excel', 'Excel', 'Claude', 'ChatGPT',
+    'Spark', 'Hadoop', 'Airflow', 'Jest', 'Pytest', 'Selenium', 'Playwright',
 )
 
 _SKILL_ALIASES: dict[str, str] = {
@@ -650,20 +744,27 @@ _SKILL_ALIASES: dict[str, str] = {
 }
 
 _TECH_SKILLS_LOWER: set[str] = {s.lower() for s in _KNOWN_TECH_SKILLS} | {s.lower() for s in _SKILL_ALIASES} | {
-    'c', 'r', 'sql', 'html', 'css', 'js', 'ts', 'aws', 'gcp', 'azure', 'git', 'api', 'rest', 'graphql'
+    'c', 'r', 'sql', 'html', 'css', 'js', 'ts', 'aws', 'gcp', 'azure', 'git', 'api', 'rest', 'graphql', 'ci/cd'
 }
 
 
 def _is_skill_list(parts: list[str]) -> bool:
     """Check if all or primary parts in a delimited line are technical skills or domain badges."""
-    if not parts:
+    cleaned_parts = [p.strip() for p in parts if isinstance(p, str) and p.strip()]
+    if not cleaned_parts:
         return False
-    matching_skills = sum(1 for p in parts if p.lower() in _TECH_SKILLS_LOWER or _DOMAIN_LABEL_RE.match(p))
-    if matching_skills == len(parts):
+    matching_skills = sum(
+        1 for p in cleaned_parts if p.lower() in _TECH_SKILLS_LOWER or _DOMAIN_LABEL_RE.match(p)
+    )
+    if matching_skills == len(cleaned_parts):
         return True
-    if matching_skills >= 1 and len(parts) <= 2:
-        if all(p.lower() in _TECH_SKILLS_LOWER or _DOMAIN_LABEL_RE.match(p) for p in parts):
-            return True
+    if (
+        len(cleaned_parts) >= 2
+        and matching_skills >= 2
+        and matching_skills * 2 >= len(cleaned_parts)
+        and all(len(p.split()) <= 4 for p in cleaned_parts)
+    ):
+        return True
     return False
 
 
@@ -1371,7 +1472,21 @@ def _parse_resume_sections_with_provenance(
         is_bullet = bool(_BULLET_PREFIX_RE.match(line))
         in_experience = current_section in ('experience', 'internships')
 
-        if not (current_section == 'projects' and _PROJECT_TECH_LINE_RE.match(_strip_bullet_prefix(line))) and not (in_experience and is_bullet):
+        in_projects_tech_heading = (
+            current_section == 'projects'
+            and (
+                bool(_PROJECT_TECH_LINE_RE.match(_strip_bullet_prefix(line)))
+                or (
+                    bool(_PROJECT_TECH_HEADING_ONLY_RE.match(_strip_bullet_prefix(line)))
+                    and (
+                        'skills' in sections
+                        or ('UPPERCASE' in seen_major_styles and not cleaned_candidate.isupper())
+                    )
+                )
+            )
+        )
+
+        if not in_projects_tech_heading and not (in_experience and is_bullet):
             for section, pattern in _HEADING_PATTERNS:
                 m = pattern.match(heading_candidate)
                 if m:
@@ -1774,6 +1889,8 @@ def _is_employer_candidate_line(line: str) -> bool:
         return False
     if cleaned.lower() in _GENERIC_SECTION_WORDS or _GENERIC_EMPLOYER_PLACEHOLDER_RE.match(cleaned):
         return False
+    if re.match(r'^[a-z](?![A-Z])', cleaned):
+        return False
     if _BROAD_ROLE_KEYWORD_RE.search(cleaned) or _TITLE_LEVEL_PREFIX_RE.search(cleaned):
         return False
     if _TRAILING_JUNCTION_RE.search(cleaned) or _LEADING_JUNCTION_RE.search(cleaned):
@@ -1793,10 +1910,26 @@ def _is_employer_candidate_line(line: str) -> bool:
     return False
 
 
+def _is_standalone_location_line(line: str) -> bool:
+    """Return True when a line is purely a location (not a role or organization header)."""
+    cleaned = _strip_bullet_prefix(line).strip()
+    if not cleaned or not _LOCATION_LINE_RE.match(cleaned):
+        return False
+    if _BROAD_ROLE_KEYWORD_RE.search(cleaned) or _TITLE_LEVEL_PREFIX_RE.search(cleaned):
+        return False
+    if _CORP_SUFFIX_RE.search(cleaned) or _ORG_INDICATOR_RE.search(cleaned):
+        return False
+    return True
+
+
 def _is_employment_header_line(line: str) -> bool:
-    """Check if a line represents a job title, employer, or location entity rather than responsibilities."""
+    """Check if a line represents a job title or employer entity rather than responsibilities or locations."""
     cleaned = _strip_bullet_prefix(line).strip()
     if not cleaned or _BULLET_PREFIX_RE.match(line):
+        return False
+    if re.match(r'^[a-z](?![A-Z])', cleaned):
+        return False
+    if _is_standalone_location_line(cleaned):
         return False
     if _RESPONSIBILITY_ACTION_START_RE.match(cleaned) or _PROSE_SENTENCE_START_RE.match(cleaned):
         return False
@@ -1868,7 +2001,7 @@ def _extract_local_header_entities(headers: list[str]) -> tuple[str, str, str]:
     employer_evidence = ""
 
     for h in headers:
-        if _SUPERVISOR_OR_CONTACT_METADATA_RE.search(h):
+        if _SUPERVISOR_OR_CONTACT_METADATA_RE.search(h) or _is_standalone_location_line(h):
             continue
         parts = [p.strip() for p in re.split(r'[,|–—]', h) if p.strip()]
         if len(parts) >= 2:
@@ -1973,6 +2106,31 @@ def _extract_local_header_entities(headers: list[str]) -> tuple[str, str, str]:
     return title, employer, employer_evidence
 
 
+def _merge_wrapped_responsibility_lines(lines: list[str]) -> list[str]:
+    """Unwrap hyphenation and merge wrapped continuation lines without joining separate bullets or sentences."""
+    unwrapped = _unwrap_hyphenated_lines(lines)
+    merged: list[str] = []
+    for line in unwrapped:
+        is_bullet = bool(_BULLET_PREFIX_RE.match(line))
+        is_meta = _is_standalone_location_line(line) or bool(_SUPERVISOR_OR_CONTACT_METADATA_RE.search(line))
+        if merged and not is_bullet and not is_meta:
+            prev = merged[-1]
+            prev_cleaned = _strip_bullet_prefix(prev).strip()
+            prev_is_meta = _is_standalone_location_line(prev) or bool(_SUPERVISOR_OR_CONTACT_METADATA_RE.search(prev))
+            if not prev_is_meta and prev_cleaned and not prev_cleaned.endswith((".", "!", "?")):
+                starts_lowercase = bool(re.match(r"^[a-z]", line))
+                prev_incomplete = bool(_CONTINUATION_TAIL_RE.search(prev_cleaned)) or prev_cleaned.count("(") > prev_cleaned.count(")")
+                is_new_action_or_heading = bool(
+                    _RESPONSIBILITY_ACTION_START_RE.match(line)
+                    or _PROSE_SENTENCE_START_RE.match(line)
+                )
+                if starts_lowercase or (prev_incomplete and not is_new_action_or_heading):
+                    merged[-1] = f"{prev.rstrip()} {line.strip()}"
+                    continue
+        merged.append(line)
+    return merged
+
+
 def _split_employment_blocks(
     raw_lines: list[str],
     global_line_indices: list[int] | None = None,
@@ -2066,7 +2224,7 @@ def _split_employment_blocks(
     standalone_employers: list[tuple[int, str, str]] = []  # (local_line_idx, emp_name, raw_line)
     for i, line in enumerate(raw_lines):
         cleaned = _strip_bullet_prefix(line).strip()
-        if not cleaned or _BULLET_PREFIX_RE.match(line):
+        if not cleaned or _BULLET_PREFIX_RE.match(line) or re.match(r'^[a-z](?![A-Z])', cleaned):
             continue
         if _EMPLOYMENT_DURATION_RE.search(cleaned):
             continue
@@ -2121,7 +2279,7 @@ def _split_employment_blocks(
                 break
             if _EMPLOYMENT_DURATION_RE.search(raw_lines[j]):
                 break
-            if _SUPERVISOR_OR_CONTACT_METADATA_RE.search(raw_lines[j]):
+            if _SUPERVISOR_OR_CONTACT_METADATA_RE.search(raw_lines[j]) or _is_standalone_location_line(raw_lines[j]):
                 skipped_meta_indices.append(j)
                 j -= 1
                 continue
@@ -2159,6 +2317,7 @@ def _split_employment_blocks(
         # Forward header search after end_d_idx
         forward_headers: list[str] = []
         forward_indices: list[int] = []
+        forward_meta_indices: list[int] = []
         j = end_d_idx + 1
         while j < len(raw_lines) and (len(backward_headers) + (1 if inline_head else 0) + len(forward_headers)) < 4:
             if j in used_indices or _BULLET_PREFIX_RE.match(raw_lines[j]):
@@ -2166,12 +2325,40 @@ def _split_employment_blocks(
             if _EMPLOYMENT_DURATION_RE.search(raw_lines[j]):
                 break
             line_j = raw_lines[j]
-            is_j_role = bool(_BROAD_ROLE_KEYWORD_RE.search(line_j) or _TITLE_LEVEL_PREFIX_RE.search(line_j))
+            if _SUPERVISOR_OR_CONTACT_METADATA_RE.search(line_j) or _is_standalone_location_line(line_j):
+                forward_meta_indices.append(j)
+                skipped_meta_indices.append(j)
+                j += 1
+                continue
+            line_j_clean = _strip_bullet_prefix(line_j).strip()
+            is_j_role = bool(_BROAD_ROLE_KEYWORD_RE.search(line_j_clean) or _TITLE_LEVEL_PREFIX_RE.search(line_j_clean))
+            header_title_so_far, header_emp_so_far, _ = _extract_local_header_entities(
+                backward_headers + ([inline_head] if inline_head else []) + forward_headers
+            )
+            next_is_role = bool(
+                j + 1 < len(raw_lines)
+                and not _BULLET_PREFIX_RE.match(raw_lines[j + 1])
+                and (_BROAD_ROLE_KEYWORD_RE.search(raw_lines[j + 1]) or _TITLE_LEVEL_PREFIX_RE.search(raw_lines[j + 1]))
+            )
+            has_role_context = bool(header_title_so_far or inline_head_has_role or next_is_role)
+            words_j = line_j_clean.split()
+            is_prose_gerund = bool(len(words_j) >= 2 and re.match(r'^[A-Za-z]+ing$', words_j[0]))
             is_j_org = bool(
-                _is_employer_candidate_line(line_j)
-                or _CORP_SUFFIX_RE.search(line_j)
-                or _ORG_INDICATOR_RE.search(line_j)
-                or _GENERIC_EMPLOYER_PLACEHOLDER_RE.match(line_j)
+                _is_employer_candidate_line(line_j_clean)
+                or _CORP_SUFFIX_RE.search(line_j_clean)
+                or _ORG_INDICATOR_RE.search(line_j_clean)
+                or _GENERIC_EMPLOYER_PLACEHOLDER_RE.match(line_j_clean)
+                or (
+                    not header_emp_so_far
+                    and has_role_context
+                    and not is_j_role
+                    and not is_prose_gerund
+                    and not _DUTY_ACTION_CLAUSE_RE.match(line_j_clean)
+                    and _is_employment_header_line(line_j)
+                    and re.match(r'^[A-Z]', line_j_clean)
+                    and 1 <= len(words_j) <= 4
+                    and not line_j_clean.endswith(('.', ',', ';', ':'))
+                )
             )
             if include_undated and header_title and _undated_block_at(j):
                 break
@@ -2188,7 +2375,7 @@ def _split_employment_blocks(
         headers.extend(forward_headers)
 
         header_indices = list(range(start_d_idx, end_d_idx + 1)) + backward_indices + forward_indices
-        header_max_idx = max(header_indices)
+        header_max_idx = max(header_indices + forward_meta_indices)
         start_body = header_max_idx + 1
 
         end_body = len(raw_lines)
@@ -2201,7 +2388,7 @@ def _split_employment_blocks(
                 line_k = raw_lines[k]
                 if _BULLET_PREFIX_RE.match(line_k) or _EMPLOYMENT_DURATION_RE.search(line_k):
                     break
-                if _SUPERVISOR_OR_CONTACT_METADATA_RE.search(line_k):
+                if _SUPERVISOR_OR_CONTACT_METADATA_RE.search(line_k) or _is_standalone_location_line(line_k):
                     next_backward_count += 1
                     k -= 1
                     continue
@@ -2226,10 +2413,10 @@ def _split_employment_blocks(
                     end_body = candidate_idx
                     break
 
-        resps = [
+        resps = _merge_wrapped_responsibility_lines([
             raw_lines[k].strip() for k in range(start_body, end_body)
             if raw_lines[k].strip()
-        ]
+        ])
 
         for d_idx in range(start_d_idx, end_d_idx + 1):
             used_indices.add(d_idx)
@@ -2636,6 +2823,8 @@ def _is_valid_responsibility_line(line: str) -> bool:
     """Conservative admission check for a single responsibility evidence line."""
     cleaned = _strip_bullet_prefix(line).strip()
     if not cleaned:
+        return False
+    if _is_standalone_location_line(cleaned):
         return False
     if _NEGATIVE_OR_SEEKING_EXPERIENCE_RE.search(cleaned):
         return False
@@ -3056,38 +3245,31 @@ def _extract_experience_evidence(sections: dict[str, list[str]], text: str = "")
     return _dedupe_preserve_order(evidence)[:10]
 
 
+_INTERNSHIP_TITLE_RE = re.compile(
+    r'\b(?:intern|internship|trainee|apprentice|apprenticeship|co-?op)\b',
+    re.IGNORECASE,
+)
+_VOLUNTEER_TITLE_RE = re.compile(r'\bvolunteer(?:ing)?\b', re.IGNORECASE)
+
+
 def _determine_candidate_category(
     has_experience: bool,
-    graduation_year: int | None,
-    now_year: int,
-    has_completion: bool,
+    graduation_year: int | None = None,
+    now_year: int | None = None,
+    has_completion: bool = False,
     is_pursuing: bool = False,
     has_degree_hint: bool = False,
     fallback_category: str = "",
+    has_full_time_experience: bool | None = None,
+    has_internship_experience: bool = False,
 ) -> str:
-    """Consistently determine candidate category from verified experience and graduation signals."""
-    # 1. Graduation in the future takes precedence -> candidate is currently studying (Fresher)
-    if graduation_year is not None:
-        if graduation_year > now_year:
-            return "Fresher"
-        if has_experience:
-            return "Experienced"
-        if graduation_year == now_year:
-            return "Graduated but not Experienced" if has_completion else "Fresher"
-        return "Graduated but not Experienced"
-
-    # When graduation_year is None (unspecified or ambiguous):
-    if has_experience:
+    """Consistently determine candidate category: 'Experienced', 'Internship Experienced', or 'Fresher'."""
+    has_ft = has_experience if has_full_time_experience is None else has_full_time_experience
+    if has_ft:
         return "Experienced"
-    if has_completion:
-        return "Graduated but not Experienced"
-    if is_pursuing or has_degree_hint:
-        return "Fresher"
-
-    if fallback_category in ("Fresher", "Graduated but not Experienced", "Needs Review"):
-        return fallback_category
-
-    return "Needs Review"
+    if has_internship_experience:
+        return "Internship Experienced"
+    return "Fresher"
 
 
 def classify_candidate(
@@ -3095,23 +3277,44 @@ def classify_candidate(
     current_year: int | None = None,
     text: str = "",
 ) -> tuple[str, int | None, list[str]]:
-    """Classify candidate as 'Fresher', 'Experienced', 'Graduated but not Experienced', or 'Needs Review'."""
+    """Classify candidate as 'Fresher', 'Internship Experienced', or 'Experienced'."""
     now_year = current_year if current_year is not None else datetime.now().year
     graduation_year, is_pursuing = _extract_graduation_year(sections)
-    experience_evidence = _extract_experience_evidence(sections, text=text)
-    has_experience = len(experience_evidence) > 0
+    employment_records = _extract_employment_records_locally(sections, text=text)
+    experience_evidence = [
+        rec["canonical_evidence"]
+        for rec in employment_records
+        if rec.get("canonical_evidence")
+    ] or _extract_experience_evidence(sections, text=text)
+
+    has_full_time_experience = any(
+        isinstance(rec.get("employer"), str) and rec["employer"].strip()
+        and isinstance(rec.get("job_title"), str) and rec["job_title"].strip()
+        and not _INTERNSHIP_TITLE_RE.search(rec["job_title"])
+        and not _VOLUNTEER_TITLE_RE.search(rec["job_title"])
+        for rec in employment_records
+    )
+    has_internship_experience = any(
+        isinstance(rec.get("employer"), str) and rec["employer"].strip()
+        and isinstance(rec.get("job_title"), str) and rec["job_title"].strip()
+        and _INTERNSHIP_TITLE_RE.search(rec["job_title"])
+        and not _VOLUNTEER_TITLE_RE.search(rec["job_title"])
+        for rec in employment_records
+    )
 
     edu_text = "\n".join(sections.get('education', []))
     has_completion_evidence = bool(_DEGREE_COMPLETED_RE.search(edu_text)) and not is_pursuing
     has_degree_hint = bool(_DEGREE_HINT_RE.search(edu_text))
 
     category = _determine_candidate_category(
-        has_experience=has_experience,
+        has_experience=has_full_time_experience,
         graduation_year=graduation_year,
         now_year=now_year,
         has_completion=has_completion_evidence,
         is_pursuing=is_pursuing,
         has_degree_hint=has_degree_hint,
+        has_full_time_experience=has_full_time_experience,
+        has_internship_experience=has_internship_experience,
     )
 
     return category, graduation_year, experience_evidence
@@ -3264,7 +3467,7 @@ def _dedupe_skills(items: list[str]) -> list[str]:
 
 _PROGRAMMING_LANGUAGES_LOWER: set[str] = {
     'python', 'java', 'c', 'c++', 'c#', 'javascript', 'typescript', 'go', 'golang',
-    'ruby', 'php', 'swift', 'kotlin', 'scala', 'r', 'rust', 'dart', 'perl',
+    'ruby', 'php', 'swift', 'kotlin', 'scala', 'r', 'rust', 'sql', 'dart', 'perl',
     'bash', 'shell', 'matlab', 'objective-c', 'groovy', 'lua', 'haskell',
     'elixir', 'clojure', 'zig', 'mojo',
 }
@@ -3282,12 +3485,34 @@ _FRAMEWORKS_AND_LIBRARIES_LOWER: set[str] = {
 }
 
 
+_TOOLS_AND_PLATFORMS_LOWER: set[str] = {
+    'power bi', 'powerbi', 'tableau', 'looker', 'ms excel', 'excel',
+    'aws', 'azure', 'gcp', 'firebase', 'supabase',
+    'docker', 'kubernetes', 'terraform', 'jenkins', 'github actions', 'gitlab ci',
+    'circleci', 'argocd', 'sonarqube', 'sonarcloud', 'git', 'linux', 'nginx',
+    'postgresql', 'mysql', 'sqlite', 'mongodb', 'redis', 'elasticsearch',
+    'dynamodb', 'oracle', 'cassandra', 'kafka', 'rabbitmq', 'celery',
+    'spark', 'hadoop', 'airflow', 'faiss', 'chromadb', 'pinecone',
+    'uipath', 'uipath rpa', 'claude', 'chatgpt', 'graphql', 'rest', 'grpc',
+}
+_TOOL_PREFIXES_LOWER: tuple[str, ...] = (
+    'aws ', 'amazon ', 'azure ', 'gcp ', 'google cloud ', 'uipath ',
+)
+
+
 def _classify_skill_priority(skill: str) -> int:
-    """Return strict category priority: 1=Language, 2=Framework/Library, 3=Other Technical Skill."""
+    """Return category priority: 1=Language, 2=Framework/Library/Core Tool, 3=Other Skill/Concept."""
     s = skill.strip().lower()
-    if s in _PROGRAMMING_LANGUAGES_LOWER:
+    base = re.sub(r'\s*\([^)]*\)$', '', s).strip()
+    candidates = (s, base) if base and base != s else (s,)
+    if any(c in _PROGRAMMING_LANGUAGES_LOWER for c in candidates):
         return 1
-    if s in _FRAMEWORKS_AND_LIBRARIES_LOWER:
+    if any(
+        c in _FRAMEWORKS_AND_LIBRARIES_LOWER
+        or c in _TOOLS_AND_PLATFORMS_LOWER
+        or c.startswith(_TOOL_PREFIXES_LOWER)
+        for c in candidates
+    ):
         return 2
     return 3
 
@@ -3360,7 +3585,24 @@ def _select_top_five_skills(
         ('summary', 2, '\n'.join(summary_lines)),
     ]
 
-    ranked: list[tuple[int, int, str, str]] = []
+    _KNOWN_SPECIALIZATION_QUALIFIERS = {
+        'dax', 'power query', 'mysql', 'postgresql', 'postgres', 'sqlite',
+        'tsql', 't-sql', 'pl/sql', 'plsql', 'oracle', 'nlp', 'llm', 'llms', 'rag',
+    }
+
+    def _strongest_base_key(skill: str) -> str:
+        s = skill.strip()
+        m = re.match(r'^(.+?)\s*\(([^()]+)\)\s*$', s)
+        if m:
+            base, qual = m.group(1).strip(), m.group(2).strip()
+            base_l, qual_l = base.lower(), qual.lower()
+            is_known_base = base_l in _TECH_SKILLS_LOWER or _classify_skill_priority(base) in (1, 2)
+            is_known_qual = qual_l in _TECH_SKILLS_LOWER or qual_l in _KNOWN_SPECIALIZATION_QUALIFIERS
+            if is_known_base and is_known_qual:
+                return base_l
+        return s.lower()
+
+    ranked: list[tuple[int, int, int, str, str]] = []
     for skill in deduped:
         priority = _classify_skill_priority(skill)
         score = 0
@@ -3381,10 +3623,26 @@ def _select_top_five_skills(
         if total_mentions > 1:
             score += min(total_mentions - 1, 3)
 
-        ranked.append((priority, -score, skill.lower(), skill))
+        tier = 0 if priority in (1, 2) else 1
+        ranked.append((tier, -score, priority, skill.lower(), skill))
 
-    ranked.sort(key=lambda item: (item[0], item[1], item[2]))
-    return [item[3] for item in ranked[:5]]
+    ranked.sort(key=lambda item: (item[0], item[1], item[2], item[3]))
+
+    selected: list[str] = []
+    selected_idx_by_base: dict[str, tuple[int, tuple[int, int, int]]] = {}
+    for tier, neg_score, priority, skill_l, skill_text in ranked:
+        base_key = _strongest_base_key(skill_text)
+        rank_key = (tier, neg_score, priority)
+        if base_key in selected_idx_by_base:
+            prev_idx, prev_rank = selected_idx_by_base[base_key]
+            if rank_key == prev_rank and base_key != skill_l and selected[prev_idx].lower() == base_key:
+                selected[prev_idx] = skill_text
+            continue
+        selected_idx_by_base[base_key] = (len(selected), rank_key)
+        selected.append(skill_text)
+        if len(selected) >= 5:
+            break
+    return selected
 
 
 def _is_grounded_in_text(item: str, text: str) -> bool:
@@ -3644,6 +3902,7 @@ def _unwrap_hyphenated_lines(lines: list[str]) -> list[str]:
 def _join_skill_lines(skill_lines: list[str]) -> list[str]:
     """Reconstruct logical skill lines across PDF wraps and hyphenation."""
     logical_lines: list[str] = []
+    prev_was_header = False
     for raw in skill_lines:
         stripped = raw.strip()
         if not stripped:
@@ -3652,20 +3911,31 @@ def _join_skill_lines(skill_lines: list[str]) -> list[str]:
         cleaned = _strip_bullet_prefix(stripped)
         if not cleaned:
             continue
-        has_prefix = bool(_SKILL_CATEGORY_PREFIX_RE.match(cleaned))
+        if _STANDALONE_SKILL_CATEGORY_HEADER_RE.match(cleaned):
+            prev_was_header = True
+            continue
+        has_prefix = bool(
+            _SKILL_CATEGORY_PREFIX_RE.match(cleaned)
+            or _COLONLESS_SKILL_CATEGORY_PREFIX_RE.match(cleaned)
+        )
+        has_embedded_category = bool(_EMBEDDED_SKILL_CATEGORY_RE.search(cleaned))
         is_boundary = (
             cleaned.lower() in _ALL_SECTION_HEADERS_LOWER
             or bool(_RESPONSIBILITY_ACTION_START_RE.match(cleaned))
             or bool(_DUTY_ACTION_CLAUSE_RE.match(cleaned))
             or (len(cleaned.split()) >= 5 and cleaned.endswith("."))
         )
-        if logical_lines and not has_bullet and not has_prefix and not is_boundary:
+        if logical_lines and not prev_was_header and not has_bullet and not has_prefix and not has_embedded_category and not is_boundary:
             prev = logical_lines[-1]
-            prev_tail = re.split(r'[,|;]', prev)[-1].strip()
+            prev_body = _strip_skill_category_prefix(prev)
+            prev_tail = re.split(r'[,|;]', prev_body)[-1].strip()
             likely_wrapped_phrase = (
                 prev_tail.lower() not in _TECH_SKILLS_LOWER
+                and not (prev.rstrip().endswith(')') and prev.count('(') == prev.count(')') and not re.match(r'^[a-z]', cleaned))
+                and not _PAREN_TECH_GROUP_RE.match(cleaned)
+                and cleaned.count('(') == cleaned.count(')')
                 and (
-                    bool(re.search(r'[,|;]', prev))
+                    bool(re.search(r'[,|;]', prev_body))
                     or bool(re.search(r'[,|;]', cleaned))
                 )
                 and not _is_education_term(prev_tail)
@@ -3684,6 +3954,7 @@ def _join_skill_lines(skill_lines: list[str]) -> list[str]:
                 logical_lines.append(cleaned)
         else:
             logical_lines.append(cleaned)
+        prev_was_header = False
     return logical_lines
 
 
@@ -3699,6 +3970,73 @@ def _is_education_term(segment: str) -> bool:
     )
 
 
+def _strip_skill_category_prefix(text: str) -> str:
+    """Strip explicit or recognized colon-less skill category prefixes."""
+    stripped = _SKILL_CATEGORY_PREFIX_RE.sub('', text).strip()
+    return _COLONLESS_SKILL_CATEGORY_PREFIX_RE.sub('', stripped).strip()
+
+
+def _split_skill_tokens(line_body: str) -> list[str]:
+    """Split a skill line on delimiters outside parentheses and unwrap recognized category groups."""
+    raw_tokens: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    i = 0
+    n = len(line_body)
+    while i < n:
+        ch = line_body[i]
+        if ch == '(':
+            depth += 1
+            buf.append(ch)
+            i += 1
+        elif ch == ')':
+            if depth > 0:
+                depth -= 1
+            buf.append(ch)
+            i += 1
+        elif depth == 0 and ch in ',;|•◦▪':
+            token = ''.join(buf).strip()
+            if token:
+                raw_tokens.append(token)
+            buf = []
+            i += 1
+        elif depth == 0 and ch == '/' and i > 0 and i + 1 < n and line_body[i - 1].isspace() and line_body[i + 1].isspace():
+            token = ''.join(buf).strip()
+            if token:
+                raw_tokens.append(token)
+            buf = []
+            i += 1
+        else:
+            buf.append(ch)
+            i += 1
+    tail = ''.join(buf).strip()
+    if tail:
+        raw_tokens.append(tail)
+
+    tokens: list[str] = []
+    for raw in raw_tokens:
+        sub_tokens = (
+            _EMBEDDED_SKILL_CATEGORY_RE.split(raw)
+            if raw.count('(') == raw.count(')') and _EMBEDDED_SKILL_CATEGORY_RE.search(raw)
+            else [raw]
+        )
+        for sub_raw in sub_tokens:
+            cleaned = _strip_skill_category_prefix(sub_raw)
+            if not cleaned:
+                continue
+            group_m = _PAREN_TECH_GROUP_RE.match(cleaned)
+            if group_m:
+                for item in re.split(r'[,|;•◦▪]+|\s+/\s+', group_m.group(1)):
+                    part = item.strip()
+                    if part and part.count('(') == part.count(')'):
+                        tokens.append(part)
+                continue
+            if cleaned.count('(') != cleaned.count(')'):
+                continue
+            tokens.append(cleaned)
+    return tokens
+
+
 def extract_direct_skills(sections: dict[str, list[str]]) -> list[str]:
     """Extract skills listed in Skills sections, supplemented by concrete skills demonstrated in experience."""
     skill_lines = sections.get('skills', [])
@@ -3709,7 +4047,7 @@ def extract_direct_skills(sections: dict[str, list[str]]) -> list[str]:
             line_clean = line.strip()
             if _NON_TECH_CATEGORY_RE.match(line_clean) or _SPOKEN_LANGUAGE_CATEGORY_RE.match(line_clean):
                 continue
-            line_body = _SKILL_CATEGORY_PREFIX_RE.sub('', line).strip()
+            line_body = _strip_skill_category_prefix(line)
 
             # If line is a prose responsibility or narrative sentence rather than a delimited skill list:
             # extract only explicit technical skills from it instead of blindly splitting on commas.
@@ -3725,8 +4063,7 @@ def extract_direct_skills(sections: dict[str, list[str]]) -> list[str]:
                         extracted.append(pt)
                 continue
 
-            for token in re.split(r'[,|;•◦▪]+|\s+/\s+', line_body):
-                segment = _SKILL_CATEGORY_PREFIX_RE.sub('', token.strip()).strip()
+            for segment in _split_skill_tokens(line_body):
                 if not segment:
                     continue
                 if not _is_valid_technical_skill(segment, sections=sections):
@@ -3742,7 +4079,7 @@ def extract_direct_skills(sections: dict[str, list[str]]) -> list[str]:
             line_clean = line.strip()
             if _NON_TECH_CATEGORY_RE.match(line_clean) or _SPOKEN_LANGUAGE_CATEGORY_RE.match(line_clean):
                 continue
-            line_body = _SKILL_CATEGORY_PREFIX_RE.sub('', line).strip()
+            line_body = _strip_skill_category_prefix(line)
             is_prose = (
                 bool(_RESPONSIBILITY_ACTION_START_RE.match(line_clean))
                 or bool(_PROSE_SENTENCE_START_RE.match(line_clean))
@@ -3754,8 +4091,7 @@ def extract_direct_skills(sections: dict[str, list[str]]) -> list[str]:
                     if _is_valid_technical_skill(pt, sections=sections):
                         extracted.append(pt)
             else:
-                for token in re.split(r'[,|;•◦▪]+|\s+/\s+', line_body):
-                    segment = _SKILL_CATEGORY_PREFIX_RE.sub('', token.strip()).strip()
+                for segment in _split_skill_tokens(line_body):
                     if segment and _is_valid_technical_skill(segment, sections=sections):
                         skill = _normalize_skill(segment)
                         if skill and _is_valid_technical_skill(skill, sections=sections):
@@ -3813,43 +4149,39 @@ def _extract_skills_from_lines(lines: list[str]) -> list[str]:
             matched_spans.append(span)
             found.append((m.start(), _normalize_skill(canonical)))
 
-    # 3. Open-vocabulary candidate extraction from delimited bullet fragments / phrases
-    # (Extracts uncommon technologies like Zig, Mojo, Pulumi, BACnet from project bullet lists)
-    for line in unwrapped:
-        stripped = _strip_bullet_prefix(line)
-        if _PROJECT_TECH_LINE_RE.match(stripped):
-            continue
-        # Check parenthetical technology tags: e.g. "Built telemetry daemon (BACnet, Tridium Niagara)"
-        for paren in re.finditer(r'\(([^)]+)\)', stripped):
-            inner = paren.group(1).strip()
-            # If contains delimiters or short tokens, inspect each item
-            if ',' in inner or ';' in inner or '|' in inner:
-                for token in re.split(r'[,|;•◦▪]+|\s+/\s+', inner):
-                    cand = token.strip()
-                    if cand and len(cand) <= 50 and _is_valid_technical_skill(cand, resume_text=project_text):
-                        pos = project_text.find(cand)
-                        found.append((pos if pos >= 0 else len(project_text), _normalize_skill(cand)))
-
-        # Check capitalized multi-word technology phrases in prose lines (e.g. Active Directory, REST APIs)
-        for m in re.finditer(r'\b([A-Z][a-zA-Z0-9+#.]*(?:\s+[A-Z][a-zA-Z0-9+#.]*)+)\b', stripped):
-            cand_raw = m.group(1).strip()
-            words = cand_raw.split()
-            # Reject grammatical phrases starting with determiners/pronouns (e.g. "This Project")
-            if words[0].lower() in _NON_SKILL_CONNECTORS:
-                continue
-            # If candidate begins with an action verb, strip the verb (e.g. "Administered Active Directory" -> "Active Directory")
-            cand = ' '.join(words[1:]) if _RESPONSIBILITY_ACTION_START_RE.match(words[0]) and len(words) > 1 else cand_raw
-            if cand and len(cand) <= 50 and _is_valid_technical_skill(cand, resume_text=project_text):
-                pos = project_text.find(cand)
-                found.append((pos if pos >= 0 else len(project_text), _normalize_skill(cand)))
-
     found.sort(key=lambda pair: pair[0])
     return _dedupe_skills([skill for _, skill in found])
 
 
 def extract_project_skills(sections: dict[str, list[str]]) -> list[str]:
     """Extract only technical skills explicitly mentioned in the Projects section."""
-    return _extract_skills_from_lines(sections.get('projects', []))
+    project_lines = sections.get('projects', [])
+    if not project_lines:
+        return []
+    non_model_meta_lines = [
+        ln for ln in _merge_project_wrapped_lines(project_lines)
+        if not _PROJECT_MODEL_OR_ALGO_LINE_RE.match(_strip_bullet_prefix(ln))
+    ]
+    return [
+        s for s in _extract_skills_from_lines(non_model_meta_lines)
+        if s not in _CLASSICAL_ML_ALGORITHMS
+    ]
+
+
+_LINK_ONLY_LABEL_RE = re.compile(r'^(?:github(?:\s+link)?|live\s+demo|demo)$', re.IGNORECASE)
+
+
+def _extract_standalone_domain_label(line: str) -> str | None:
+    """Return a recognized domain subtitle when a line is purely domain label(s), excluding link/demo labels."""
+    cleaned = _PROJECT_URL_RE.sub('', line).strip(' |–—-•◦▪')
+    if not cleaned:
+        return None
+    if _DOMAIN_LABEL_RE.match(cleaned) and not _LINK_ONLY_LABEL_RE.match(cleaned):
+        return cleaned
+    parts = [p.strip() for p in re.split(r'\s*[|/]\s*', cleaned) if p.strip()]
+    if len(parts) >= 2 and all(_DOMAIN_LABEL_RE.match(p) and not _LINK_ONLY_LABEL_RE.match(p) for p in parts):
+        return cleaned
+    return None
 
 
 def _is_domain_or_link_line(line: str) -> bool:
@@ -3857,8 +4189,10 @@ def _is_domain_or_link_line(line: str) -> bool:
     cleaned = _PROJECT_URL_RE.sub('', line).strip(' |–—-•◦▪')
     if not cleaned:
         return True
-    parts = [p.strip() for p in re.split(r'\s*[|–—]\s*', cleaned) if p.strip()]
-    return bool(parts) and all(_DOMAIN_LABEL_RE.match(p) for p in parts)
+    if _DOMAIN_LABEL_RE.match(cleaned):
+        return True
+    parts = [p.strip() for p in re.split(r'\s*[|–—/]\s*', cleaned) if p.strip()]
+    return len(parts) >= 2 and all(_DOMAIN_LABEL_RE.match(p) for p in parts)
 
 
 def _strip_inline_domain_labels(text: str) -> str:
@@ -3899,11 +4233,112 @@ def _clean_project_heading_name(raw_name: str) -> str:
     return _strip_inline_domain_labels(result)
 
 
+def _extract_heading_inline_domain(raw_name: str) -> str | None:
+    """Extract a recognized domain label embedded on a project heading line."""
+    without_urls = _PROJECT_URL_RE.sub('', raw_name).strip(' |–—-')
+    paren_m = re.search(r'\s*\(([^()]+)\)\s*$', without_urls)
+    if paren_m:
+        dom = _extract_standalone_domain_label(paren_m.group(1).strip())
+        if dom:
+            return dom
+        without_urls = without_urls[:paren_m.start()].strip(' |–—-')
+    for p in (seg.strip() for seg in re.split(r'\s*\|\s*', without_urls) if seg.strip()):
+        dom = _extract_standalone_domain_label(p)
+        if dom:
+            return dom
+        dash_parts = re.split(r'\s+[–—-]\s+', p)
+        if len(dash_parts) >= 2:
+            for candidate in (dash_parts[-1].strip(), dash_parts[0].strip()):
+                dom = _extract_standalone_domain_label(candidate)
+                if dom:
+                    return dom
+    m = _TRAILING_DOMAIN_LABEL_RE.search(without_urls)
+    if m:
+        prefix = without_urls[:m.start()].strip()
+        label = m.group('label').strip()
+        is_compound = '/' in label or '&' in label
+        if prefix and (is_compound or not _PREPOSITION_TAIL_RE.search(prefix)):
+            return _extract_standalone_domain_label(label)
+    return None
+
+
+_GENERIC_PROJECT_SUBTITLE_RE = re.compile(
+    r'^(?:(?:final\s+year|capstone|academic|mini|minor|major|senior|graduation)\s+project)$',
+    re.IGNORECASE,
+)
+
+
+def _is_project_date_only_line(text: str) -> bool:
+    """Return True when a line is purely a date, month-year, or date range."""
+    cleaned = text.strip(' |–—-•◦▪')
+    if not cleaned:
+        return False
+    return bool(
+        _PURE_DATE_TOKEN_RE.match(cleaned)
+        or _EMPLOYMENT_DURATION_RE.fullmatch(cleaned)
+        or _YEAR_RANGE_RE.fullmatch(cleaned)
+    )
+
+
+def _is_delimited_project_skill_line(line: str) -> bool:
+    """Return True when a comma/pipe/semicolon-delimited line is a skill list (optionally with a leading/trailing date)."""
+    if not any(sep in line for sep in (',', '|', ';')):
+        return False
+    parts = [p.strip() for p in re.split(r'[,|;]+', line) if p.strip()]
+    if len(parts) < 2:
+        return False
+    non_date_parts = [p for p in parts if not _is_project_date_only_line(p)]
+    if len(non_date_parts) < 2 or len(parts) - len(non_date_parts) > 1:
+        return False
+    return _is_skill_list(non_date_parts)
+
+
+_SKILL_PROFICIENCY_PREFIX_RE = re.compile(
+    r'^(?:learning|basic|intermediate|advanced|familiar\s+with|working\s+with)\s+',
+    re.IGNORECASE,
+)
+
+
+def _is_mixed_subtitle_tech_line(line: str) -> bool:
+    """Return True when a non-sentence line is a descriptive subtitle followed by >=2 recognized technologies."""
+    cleaned = _strip_bullet_prefix(line).strip()
+    if (
+        not cleaned
+        or cleaned.endswith(('.', '!', '?'))
+        or _PROJECT_ACTION_START_RE.match(cleaned)
+        or _PROSE_SENTENCE_START_RE.match(cleaned)
+        or ',' not in cleaned
+    ):
+        return False
+    parts = [p.strip() for p in re.split(r'[,|;]+', cleaned) if p.strip()]
+    if len(parts) < 3 or len(parts[0].split()) > 8:
+        return False
+    tail = parts[1:]
+    if not all(1 <= len(p.split()) <= 4 for p in tail):
+        return False
+
+    def _matches_known_tech(token: str) -> bool:
+        base = re.sub(r'\s*\([^)]*\)$', '', token).strip()
+        stripped = _SKILL_PROFICIENCY_PREFIX_RE.sub('', base).strip()
+        return base.lower() in _TECH_SKILLS_LOWER or stripped.lower() in _TECH_SKILLS_LOWER
+
+    tech_hits = sum(1 for p in tail if _matches_known_tech(p))
+    return tech_hits >= 2
+
+
 def _is_project_heading_line(line: str, current_has_body: bool, current_has_name: bool) -> bool:
     """Determine whether a project section line starts a new project entry."""
     if _BULLET_PREFIX_RE.match(line):
         return False
-    if _PROJECT_META_LINE_RE.match(line) or _is_domain_or_link_line(line):
+    if (
+        _PROJECT_META_LINE_RE.match(line)
+        or _PROJECT_META_HEADING_ONLY_RE.match(line)
+        or _is_domain_or_link_line(line)
+        or _GENERIC_PROJECT_SUBTITLE_RE.match(line.strip())
+        or _is_project_date_only_line(line)
+    ):
+        return False
+    if _is_delimited_project_skill_line(line) or _is_mixed_subtitle_tech_line(line):
         return False
     if _PROJECT_NUMBERED_HEADING_RE.match(line):
         return True
@@ -3916,6 +4351,12 @@ def _is_project_heading_line(line: str, current_has_body: bool, current_has_name
         return True
     # Standalone title line (either the very first project title, after a previous project's body,
     # or an adjacent title in a two-column layout when no prose/bullet body has started yet).
+    words = line.split()
+    is_stacked_title = (
+        len(words) <= 6
+        and len(line) <= 60
+        and sum(1 for w in words if w and w[0].isupper()) >= min(2, len(words))
+    )
     if (
         len(line) <= 140
         and not line.endswith('.')
@@ -3924,11 +4365,36 @@ def _is_project_heading_line(line: str, current_has_body: bool, current_has_name
         and (
             current_has_body
             or not current_has_name
-            or (len(line.split()) <= 6 and len(line) <= 60)
+            or is_stacked_title
         )
     ):
         return True
     return False
+
+
+_PROJECT_TECH_HEADING_ONLY_RE = re.compile(
+    r'^(?:tech(?:nologies(?:\s+used)?|\s*stack)?|tools?(?:\s*used)?|built\s+with|stack)\s*:?\s*$',
+    re.IGNORECASE,
+)
+
+
+def _is_tech_list_continuation(line: str) -> bool:
+    """Return True when a line looks like a delimited technology list continuing a tech heading."""
+    cleaned = line.strip()
+    if (
+        not cleaned
+        or _PROJECT_ACTION_START_RE.match(cleaned)
+        or _PROSE_SENTENCE_START_RE.match(cleaned)
+        or _PROJECT_META_HEADING_ONLY_RE.match(cleaned)
+        or (cleaned.endswith('.') and len(cleaned.split()) >= 5)
+    ):
+        return False
+    parts = [p.strip() for p in re.split(r'[,|;]+|\s+/\s+', cleaned) if p.strip()]
+    if not parts or not all(len(p.split()) <= 4 for p in parts):
+        return False
+    if len(parts) == 1 and len(cleaned.split()) > 3:
+        return False
+    return any(p.lower() in _TECH_SKILLS_LOWER for p in parts) or _is_skill_list(parts)
 
 
 def _merge_project_wrapped_lines(project_lines: list[str]) -> list[str]:
@@ -3943,6 +4409,17 @@ def _merge_project_wrapped_lines(project_lines: list[str]) -> list[str]:
 
         if merged and not is_bullet and not is_meta and not is_numbered and not is_domain_or_link:
             prev = merged[-1]
+            prev_clean = _strip_bullet_prefix(prev)
+            if _PROJECT_TECH_HEADING_ONLY_RE.match(prev_clean) and _is_tech_list_continuation(line):
+                merged[-1] = f"{prev_clean.rstrip(':').strip()}: {line.strip()}"
+                continue
+            if (
+                (_PROJECT_TECH_LINE_RE.match(prev_clean) or _PROJECT_MODEL_OR_ALGO_LINE_RE.match(prev_clean))
+                and prev_clean.rstrip().endswith((',', '|', ';'))
+                and _is_tech_list_continuation(line)
+            ):
+                merged[-1] = f"{prev.rstrip()} {line.strip()}"
+                continue
             starts_lowercase = bool(re.match(r'^[a-z]', line))
             if _is_domain_or_link_line(prev):
                 # If domain/link lines sit between a wrapped heading and its lowercase continuation, attach to that heading.
@@ -4000,20 +4477,43 @@ def _split_project_blocks(project_lines: list[str]) -> list[tuple[str, list[str]
             if colon_match and not _PROJECT_ACTION_START_RE.match(colon_match.group(1)):
                 current_name = _clean_project_heading_name(colon_match.group(1).strip())
                 inline_desc = _PROJECT_URL_RE.sub('', colon_match.group(2)).strip()
-                if inline_desc and not _is_domain_or_link_line(inline_desc):
-                    current_lines.append(inline_desc)
-                    current_has_body = True
+                inline_domain = _extract_standalone_domain_label(inline_desc) if inline_desc else None
+                if inline_domain:
+                    current_lines.append(inline_domain)
+                elif inline_desc and not _is_domain_or_link_line(inline_desc):
+                    is_inline_body = (
+                        inline_desc.endswith(('.', '!', '?'))
+                        or bool(_PROJECT_ACTION_START_RE.match(inline_desc))
+                        or bool(_PROSE_SENTENCE_START_RE.match(inline_desc))
+                        or len(inline_desc.split()) >= 7
+                    )
+                    if is_inline_body or _is_mixed_subtitle_tech_line(inline_desc) or _is_delimited_project_skill_line(inline_desc):
+                        current_lines.append(inline_desc)
+                        if is_inline_body:
+                            current_has_body = True
             elif '|' in heading_text:
-                pipe_parts = [
-                    p for p in (_PROJECT_URL_RE.sub('', seg).strip() for seg in heading_text.split('|'))
-                    if p and not _is_domain_or_link_line(p)
-                ]
+                raw_segments = [_PROJECT_URL_RE.sub('', seg).strip() for seg in heading_text.split('|')]
+                pipe_parts: list[str] = []
+                pipe_domains: list[str] = []
+                for p in raw_segments:
+                    if not p:
+                        continue
+                    dom = _extract_standalone_domain_label(p)
+                    if dom:
+                        pipe_domains.append(dom)
+                    elif not _is_domain_or_link_line(p):
+                        pipe_parts.append(p)
                 current_name = _clean_project_heading_name(pipe_parts[0]) if pipe_parts else ''
                 for extra in pipe_parts[1:]:
                     current_lines.append(extra)
                     current_has_body = True
+                for dom in pipe_domains:
+                    current_lines.append(dom)
             else:
                 current_name = _clean_project_heading_name(heading_text)
+                inline_domain = _extract_heading_inline_domain(heading_text)
+                if inline_domain:
+                    current_lines.append(inline_domain)
             continue
 
         current_lines.append(line)
@@ -4066,6 +4566,38 @@ def _split_project_blocks(project_lines: list[str]) -> list[tuple[str, list[str]
                     continue
         i += 1
 
+    # Collapse an unpaired empty-body heading into its immediate subtitle/body block
+    # when two-column pairing did not apply.
+    collapsed: list[tuple[str, list[str]]] = []
+    idx = 0
+    while idx < len(blocks):
+        name, lines = blocks[idx]
+        has_substantive_body = any(
+            ln.strip()
+            and not _is_domain_or_link_line(_strip_bullet_prefix(ln))
+            and not _is_project_date_only_line(_strip_bullet_prefix(ln))
+            for ln in lines
+        )
+        if (
+            name
+            and not has_substantive_body
+            and idx + 1 < len(blocks)
+            and blocks[idx + 1][0]
+            and blocks[idx + 1][1]
+            and not _PROJECT_NUMBERED_HEADING_RE.match(blocks[idx + 1][0])
+        ):
+            next_name, next_lines = blocks[idx + 1]
+            merged_lines = list(lines)
+            if not _GENERIC_PROJECT_SUBTITLE_RE.match(next_name.strip()):
+                merged_lines.append(next_name)
+            merged_lines.extend(next_lines)
+            collapsed.append((name, merged_lines))
+            idx += 2
+            continue
+        collapsed.append((name, lines))
+        idx += 1
+    blocks = collapsed
+
     valid_blocks: list[tuple[str, list[str]]] = []
     for name, lines in blocks:
         if name.strip():
@@ -4082,14 +4614,19 @@ def _split_project_blocks(project_lines: list[str]) -> list[tuple[str, list[str]
 
 _RESULT_CLAUSE_SPLIT_RE = re.compile(
     r'(?:,\s+(?=(?:achieving|improving|reducing|increasing|boosting|outperforming|resulting\s+in|leading\s+to|yielding|delivering)\b)'
-    r'|\s+and\s+(?=(?:achieved|improved|reduced|increased|boosted|outperformed|resulted\s+in|led\s+to|yielded|delivered)\b)'
+    r'|\s+and\s+(?=(?:achieved|achieving|improved|improving|reduced|reducing|increased|increasing|boosted|boosting|outperformed|outperforming|resulted\s+in|resulting\s+in|led\s+to|leading\s+to|yielded|yielding|delivered|delivering)\b)'
     r'|\s+(?=with\s+(?:~|approx\.?|approximately|about|around|nearly|over|up\s+to)?\s*\d+(?:\.\d+)?%))',
     re.IGNORECASE,
 )
 
 
+def _has_quantitative_metric_evidence(text: str) -> bool:
+    """Return True only when text contains an explicit numeric/quantitative measurement."""
+    return bool(_QUANTITATIVE_METRIC_EVIDENCE_RE.search(text) or _QUANTITATIVE_DETAIL_RE.search(text))
+
+
 def _split_contribution_and_result(text: str) -> tuple[list[str], list[str]]:
-    """Separate implementation details from explicit performance claims within a line."""
+    """Separate implementation details from explicit quantitative performance claims within a line."""
     contributions: list[str] = []
     results: list[str] = []
     for seg in re.split(r'(?<=[.!?])\s+|;\s+', text):
@@ -4097,18 +4634,43 @@ def _split_contribution_and_result(text: str) -> tuple[list[str], list[str]]:
         if not seg:
             continue
         if _RESULT_HINT_RE.search(seg):
-            parts = _RESULT_CLAUSE_SPLIT_RE.split(seg, maxsplit=1)
-            if (
-                len(parts) == 2
-                and len(parts[0].split()) >= 3
-                and not _RESULT_HINT_RE.search(parts[0])
-            ):
-                contributions.append(parts[0].strip(' ,;'))
-                res_clause = re.sub(r'^and\s+', '', parts[1].strip(), flags=re.IGNORECASE)
-                if res_clause:
-                    results.append(res_clause[0].upper() + res_clause[1:])
+            cur = seg
+            split_any = False
+            while True:
+                parts = _RESULT_CLAUSE_SPLIT_RE.split(cur, maxsplit=1)
+                if (
+                    len(parts) == 2
+                    and len(parts[0].split()) >= 3
+                    and not _QUANTITATIVE_METRIC_EVIDENCE_RE.search(parts[0])
+                ):
+                    res_clause = re.sub(r'^and\s+', '', parts[1].strip(), flags=re.IGNORECASE)
+                    if res_clause and _has_quantitative_metric_evidence(res_clause):
+                        contributions.append(parts[0].strip(' ,;'))
+                        cur = res_clause[0].upper() + res_clause[1:]
+                        split_any = True
+                        continue
+                break
+            if split_any:
+                results.append(cur)
                 continue
-            results.append(seg)
+            if _has_quantitative_metric_evidence(seg):
+                paren_metrics: list[str] = []
+                def _extract_paren_metric(match: re.Match[str]) -> str:
+                    inner = match.group(1).strip()
+                    if _has_quantitative_metric_evidence(inner) and _RESULT_HINT_RE.search(inner):
+                        paren_metrics.append(inner)
+                        return ""
+                    return match.group(0)
+                stripped_seg = re.sub(r'\s*\(([^()]+)\)', _extract_paren_metric, seg)
+                if paren_metrics:
+                    results.extend(paren_metrics)
+                    cleaned_seg = re.sub(r'\s+([.,;!?])', r'\1', " ".join(stripped_seg.split())).strip()
+                    if cleaned_seg:
+                        contributions.append(cleaned_seg)
+                else:
+                    results.append(seg)
+            else:
+                contributions.append(seg)
         else:
             contributions.append(seg)
     return contributions, results
@@ -4143,7 +4705,325 @@ def _build_concise_project_description(
     return clause[0].upper() + clause[1:] + '.' if clause else ''
 
 
-def extract_projects(sections: dict[str, list[str]]) -> list[dict]:
+_PROJECT_STACK_VERB_RE = re.compile(
+    r'\b(?:Built|Developed|Generated|Implemented|Created|Designed|Automated|Engineered|Enabled|Integrated|Deployed)\b'
+)
+
+
+def _strip_leading_skill_stack(line: str) -> str:
+    """Strip a leading comma-separated technology stack concatenated before a project contribution verb."""
+    if ',' not in line:
+        return line
+    for m in _PROJECT_STACK_VERB_RE.finditer(line):
+        if m.start() == 0:
+            continue
+        prefix = line[:m.start()].strip()
+        if ',' not in prefix:
+            continue
+        parts = [p.strip() for p in prefix.split(',') if p.strip()]
+        if (
+            len(parts) >= 2
+            and all(len(p.split()) <= 4 for p in parts)
+            and _is_skill_list(parts)
+            and len(line[m.start():].split()) >= 3
+        ):
+            return line[m.start():].strip()
+    return line
+
+
+_CV_TECH_LOWER = {
+    'opencv', 'cnn', 'resnet', 'yolo', 'gan', 'srcnn', 'computer vision',
+}
+_CV_TASK_RE = re.compile(
+    r'\b(?:image|images|imaging|fingerprint|ridge|ocr|object\s+detection|segmentation|'
+    r'facial|face\s+recognition|video|frame|super[- ]resolution|visual|computer\s+vision)\b',
+    re.IGNORECASE,
+)
+_DEVOPS_TECH_LOWER = {
+    'jenkins', 'docker', 'kubernetes', 'terraform', 'github actions',
+    'gitlab ci', 'sonarqube', 'circleci', 'argocd', 'devops',
+}
+_DEVOPS_TASK_RE = re.compile(
+    r'\b(?:ci/cd|continuous\s+integration|continuous\s+deployment|pipeline|containeriz(?:e|ed|ing)|'
+    r'orchestrat(?:e|ed|ing)|deployment|automated\s+build|infrastructure\s+as\s+code|iac|'
+    r'static\s+analysis|code\s+quality)\b',
+    re.IGNORECASE,
+)
+_GENAI_STRONG_TECH_LOWER = {
+    'llm', 'rag', 'gpt', 'llama', 'generative ai',
+}
+_GENAI_SUPPORTING_TECH_LOWER = {
+    'langchain', 'hugging face', 'chromadb', 'faiss', 'pinecone',
+}
+_GENAI_GENERATION_TASK_RE = re.compile(
+    r'\b(?:rag|retrieval[- ]augmented|llm|large\s+language\s+models?|'
+    r'generative\s+ai|text\s+generation|prompt\s+engineering|chatbot|conversational\s+ai)\b',
+    re.IGNORECASE,
+)
+_GENAI_SHARED_TASK_RE = re.compile(
+    r'\b(?:embeddings?|vector\s+(?:search|store|database|retrieval)|'
+    r'semantic\s+search|question[- ]answering|document\s+qa|qa\s+system|information\s+retrieval)\b',
+    re.IGNORECASE,
+)
+_NLP_TECH_LOWER = {
+    'nlp', 'natural language processing (nlp)', 'nltk', 'spacy',
+    'bert', 't5', 'roberta', 'transformers', 'transformer models',
+}
+_NLP_DISTINCT_TASK_RE = re.compile(
+    r'\b(?:nlp|natural\s+language|text\s+classification|sentiment|summarization|'
+    r'named\s+entity|ner|tokenization|language\s+modeling|translation)\b',
+    re.IGNORECASE,
+)
+_NLP_SHARED_TASK_RE = re.compile(
+    r'\b(?:question[- ]answering|document\s+qa|information\s+retrieval)\b',
+    re.IGNORECASE,
+)
+_FRONTEND_TECH_LOWER = {
+    'react', 'next.js', 'angular', 'vue', 'vue.js', 'svelte',
+    'html', 'html5', 'css', 'css3', 'tailwind css', 'bootstrap',
+}
+_BACKEND_OR_DB_TECH_LOWER = {
+    'fastapi', 'django', 'flask', 'express.js', 'node.js', 'spring boot',
+    'ruby on rails', 'asp.net', 'postgresql', 'mysql', 'mongodb', 'sqlite',
+    'redis', 'firebase', 'supabase', 'dynamodb',
+}
+_WEB_TASK_RE = re.compile(
+    r'\b(?:full[- ]stack|web\s+app(?:lication)?|responsive|rest\s+api|endpoints?|'
+    r'authentication|dashboard|frontend|backend|portal|e[- ]commerce|crud)\b',
+    re.IGNORECASE,
+)
+_BI_DEDICATED_TECH_LOWER = {
+    'power bi', 'powerbi', 'tableau', 'looker', 'excel',
+}
+_BI_VIZ_TECH_LOWER = {
+    'matplotlib', 'seaborn',
+}
+_BI_ANALYTICS_TECH_LOWER = {
+    'sql', 'mysql', 'postgresql', 'sqlite', 'pandas', 'numpy', 'scipy',
+}
+_BI_TASK_RE = re.compile(
+    r'\b(?:dashboard|dashboards|business\s+intelligence|kpi|kpis|'
+    r'exploratory\s+data\s+analysis|eda|data\s+visualization|visualizations?|'
+    r'business\s+reporting|dashboard\s+reporting|revenue\s+analysis|sales\s+analysis|'
+    r'category\s+performance|churn\s+analysis|retention\s+analysis|cohort\s+analysis|'
+    r'customer\s+behavior|customer\s+analytics|drop[- ]off|sla\s+monitoring|'
+    r'statistical\s+summar(?:y|ies)|operational\s+analysis)\b',
+    re.IGNORECASE,
+)
+_ML_PREDICTIVE_TECH_LOWER = {
+    'scikit-learn', 'xgboost', 'lightgbm', 'tensorflow', 'pytorch', 'keras',
+    'machine learning', 'deep learning',
+} | {algo.lower() for algo in _CLASSICAL_ML_ALGORITHMS}
+_ML_TECH_LOWER = _ML_PREDICTIVE_TECH_LOWER | {'pandas', 'numpy', 'scipy'}
+_ML_TASK_RE = re.compile(
+    r'\b(?:predict(?:ion|ive|ing)?|classif(?:y|ication|ier)|regression|clustering|'
+    r'anomaly\s+detection|forecast(?:ing)?|recommendation|feature\s+engineering)\b',
+    re.IGNORECASE,
+)
+
+
+def _infer_project_domain(
+    technologies: list[str],
+    models_or_algorithms: list[str],
+    description: str,
+    contributions: list[str],
+) -> str | None:
+    """Infer a project domain only when corroborating tech and task evidence exists without ambiguity."""
+    tech_lower = {t.strip().lower() for t in technologies + models_or_algorithms if isinstance(t, str) and t.strip()}
+    if not tech_lower:
+        return None
+    task_text = " ".join([description, *contributions]).strip()
+    if not task_text:
+        return None
+
+    has_bi_task = bool(_BI_TASK_RE.search(task_text))
+    has_dedicated_bi = bool(tech_lower & _BI_DEDICATED_TECH_LOWER) and has_bi_task
+    has_bi_tech = bool(tech_lower & _BI_DEDICATED_TECH_LOWER) or len(tech_lower & _BI_ANALYTICS_TECH_LOWER) >= 2
+    bi_match = has_bi_tech and has_bi_task
+
+    matched: list[str] = []
+    if (tech_lower & _CV_TECH_LOWER) and _CV_TASK_RE.search(task_text):
+        matched.append("Computer Vision")
+    if len(tech_lower & _DEVOPS_TECH_LOWER) >= 2 and _DEVOPS_TASK_RE.search(task_text):
+        matched.append("DevOps / CI/CD")
+    has_genai_gen_task = bool(_GENAI_GENERATION_TASK_RE.search(task_text))
+    has_genai_any_task = has_genai_gen_task or bool(_GENAI_SHARED_TASK_RE.search(task_text))
+    genai_match = (
+        (bool(tech_lower & _GENAI_STRONG_TECH_LOWER) and has_genai_any_task)
+        or (bool(tech_lower & _GENAI_SUPPORTING_TECH_LOWER) and has_genai_gen_task)
+    )
+    has_nlp_tech = bool(tech_lower & _NLP_TECH_LOWER)
+    nlp_distinct_match = has_nlp_tech and bool(_NLP_DISTINCT_TASK_RE.search(task_text))
+    nlp_shared_match = has_nlp_tech and bool(_NLP_SHARED_TASK_RE.search(task_text))
+
+    if genai_match:
+        matched.append("Generative AI")
+    if nlp_distinct_match or (not genai_match and nlp_shared_match):
+        matched.append("Natural Language Processing (NLP)")
+    if (tech_lower & _FRONTEND_TECH_LOWER) and (tech_lower & _BACKEND_OR_DB_TECH_LOWER) and _WEB_TASK_RE.search(task_text):
+        matched.append("Full-Stack Web Development")
+
+    if len(matched) > 1:
+        return None
+    if len(matched) == 1:
+        return matched[0]
+
+    has_ml_task = bool(_ML_TASK_RE.search(task_text))
+    ml_match = bool(tech_lower & _ML_TECH_LOWER) and has_ml_task
+    has_substantial_ml = bool(tech_lower & _ML_PREDICTIVE_TECH_LOWER) and has_ml_task
+
+    if bi_match and ml_match:
+        if has_dedicated_bi and has_substantial_ml:
+            return None
+        if has_substantial_ml:
+            return "Machine Learning"
+        return "Data Analytics / Business Intelligence"
+    if bi_match:
+        return "Data Analytics / Business Intelligence"
+    if ml_match:
+        return "Machine Learning"
+    return None
+
+
+_BACKEND_TASK_RE = re.compile(
+    r'\b(?:api|apis|rest|graphql|backend|server|microservice|microservices|endpoint|endpoints|database|auth|authentication|crud)\b',
+    re.IGNORECASE,
+)
+_FRONTEND_TASK_RE = re.compile(
+    r'\b(?:frontend|ui|ux|responsive|component|components|spa|interface|client|browser|page|pages)\b',
+    re.IGNORECASE,
+)
+_CLOUD_TECH_LOWER = {
+    'aws', 'azure', 'gcp', 'google cloud', 'aws ec2', 's3', 'lambda',
+    'terraform', 'kubernetes', 'docker', 'cloud computing',
+}
+_CLOUD_TASK_RE = re.compile(
+    r'\b(?:cloud|serverless|aws|azure|gcp|ec2|s3|deploy|deployment|infrastructure|iaas|paas)\b',
+    re.IGNORECASE,
+)
+_DEEP_LEARNING_TECH_LOWER = {
+    'pytorch', 'tensorflow', 'keras', 'cnn', 'resnet', 'yolo', 'gan', 'deep learning',
+}
+_MOBILE_TECH_LOWER = {'android', 'ios', 'flutter', 'react native', 'kotlin', 'swift'}
+_MOBILE_TASK_RE = re.compile(r'\b(?:mobile|android|ios|app)\b', re.IGNORECASE)
+_DISTRIBUTED_TECH_LOWER = {
+    'grpc', 'kafka', 'rabbitmq', 'redis', 'zookeeper', 'etcd', 'consul',
+    'kubernetes', 'spark', 'hadoop', 'distributed systems',
+}
+_DISTRIBUTED_TASK_RE = re.compile(
+    r'\b(?:distributed|consensus|replication|sharding|partition(?:ing)?|'
+    r'fault[- ]tolerant|raft|paxos|message\s+queue|pub/?sub|worker\s+nodes?)\b',
+    re.IGNORECASE,
+)
+_EMBEDDED_TECH_LOWER = {
+    'c', 'c++', 'embedded c', 'rtos', 'freertos', 'arduino', 'stm32', 'esp32',
+    'raspberry pi', 'vhdl', 'verilog', 'arm', 'microcontroller', 'embedded systems',
+}
+_EMBEDDED_TASK_RE = re.compile(
+    r'\b(?:embedded|firmware|microcontroller|rtos|fpga|hardware|sensor|iot|'
+    r'uart|spi|i2c|gpio|real[- ]time)\b',
+    re.IGNORECASE,
+)
+_MULTI_AGENT_TECH_LOWER = {
+    'langchain', 'langgraph', 'autogen', 'crewai', 'multi-agent systems', 'llm', 'gpt',
+}
+_MULTI_AGENT_TASK_RE = re.compile(
+    r'\b(?:multi[- ]agent|agentic|autonomous\s+agents?|agent\s+orchestration|collaborating\s+agents?)\b',
+    re.IGNORECASE,
+)
+_SPEECH_TECH_LOWER = {
+    'whisper', 'wav2vec', 'kaldi', 'librosa', 'pyaudio', 'speechbrain',
+    'asr', 'tts', 'speech processing',
+}
+_SPEECH_TASK_RE = re.compile(
+    r'\b(?:speech|asr|speech[- ]to[- ]text|text[- ]to[- ]speech|tts|voice|'
+    r'audio\s+transcription|speaker\s+diarization|phoneme)\b',
+    re.IGNORECASE,
+)
+
+
+def infer_project_domain(
+    technologies: list[str],
+    contributions: list[str],
+    metrics: list[str] | None = None,
+    models_or_algorithms: list[str] | None = None,
+) -> str | None:
+    """Public wrapper around `_infer_project_domain` using technologies, contributions, and metrics."""
+    combined_contributions = [*(contributions or []), *(metrics or [])]
+    return _infer_project_domain(
+        list(technologies or []),
+        list(models_or_algorithms or []),
+        "",
+        combined_contributions,
+    )
+
+
+def is_technical_domain_supported(
+    domain: str,
+    technologies: list[str],
+    contributions: list[str],
+    metrics: list[str] | None = None,
+) -> bool:
+    """Return True when a canonical technical domain has corroborating tech and task evidence."""
+    tech_lower = {t.strip().lower() for t in (technologies or []) if isinstance(t, str) and t.strip()}
+    task_text = " ".join([*(contributions or []), *(metrics or [])]).strip()
+    if not tech_lower and not task_text:
+        return False
+
+    if domain == "Computer Vision":
+        return bool(tech_lower & _CV_TECH_LOWER) and bool(_CV_TASK_RE.search(task_text))
+    if domain == "DevOps / CI/CD":
+        return len(tech_lower & _DEVOPS_TECH_LOWER) >= 2 and bool(_DEVOPS_TASK_RE.search(task_text))
+    if domain == "Generative AI":
+        has_genai_gen_task = bool(_GENAI_GENERATION_TASK_RE.search(task_text))
+        has_genai_any_task = has_genai_gen_task or bool(_GENAI_SHARED_TASK_RE.search(task_text))
+        return (
+            (bool(tech_lower & _GENAI_STRONG_TECH_LOWER) and has_genai_any_task)
+            or (bool(tech_lower & _GENAI_SUPPORTING_TECH_LOWER) and has_genai_gen_task)
+        )
+    if domain == "Natural Language Processing (NLP)":
+        return bool(tech_lower & _NLP_TECH_LOWER) and bool(
+            _NLP_DISTINCT_TASK_RE.search(task_text) or _NLP_SHARED_TASK_RE.search(task_text)
+        )
+    if domain == "Full-Stack Web Development":
+        return (
+            bool(tech_lower & _FRONTEND_TECH_LOWER)
+            and bool(tech_lower & _BACKEND_OR_DB_TECH_LOWER)
+            and bool(_WEB_TASK_RE.search(task_text))
+        )
+    if domain == "Data Analytics / Business Intelligence":
+        has_bi_tech = bool(tech_lower & _BI_DEDICATED_TECH_LOWER) or len(tech_lower & _BI_ANALYTICS_TECH_LOWER) >= 2
+        return has_bi_tech and bool(_BI_TASK_RE.search(task_text))
+    if domain == "Machine Learning":
+        return bool(tech_lower & _ML_TECH_LOWER) and bool(_ML_TASK_RE.search(task_text))
+    if domain == "Backend Development":
+        return bool(tech_lower & _BACKEND_OR_DB_TECH_LOWER) and bool(_BACKEND_TASK_RE.search(task_text))
+    if domain == "Frontend Development":
+        return bool(tech_lower & _FRONTEND_TECH_LOWER) and bool(_FRONTEND_TASK_RE.search(task_text))
+    if domain == "Web Development":
+        return bool(tech_lower & (_FRONTEND_TECH_LOWER | _BACKEND_OR_DB_TECH_LOWER)) and bool(_WEB_TASK_RE.search(task_text))
+    if domain == "Cloud Computing":
+        return bool(tech_lower & _CLOUD_TECH_LOWER) and bool(_CLOUD_TASK_RE.search(task_text))
+    if domain == "Deep Learning":
+        return bool(tech_lower & _DEEP_LEARNING_TECH_LOWER) and bool(task_text)
+    if domain == "Data Science":
+        return bool(tech_lower & (_ML_TECH_LOWER | _BI_ANALYTICS_TECH_LOWER | _BI_VIZ_TECH_LOWER)) and bool(
+            _ML_TASK_RE.search(task_text) or _BI_TASK_RE.search(task_text)
+        )
+    if domain == "Mobile Development":
+        return bool(tech_lower & _MOBILE_TECH_LOWER) and bool(_MOBILE_TASK_RE.search(task_text))
+    if domain == "Distributed Systems":
+        return bool(tech_lower & _DISTRIBUTED_TECH_LOWER) and bool(_DISTRIBUTED_TASK_RE.search(task_text))
+    if domain == "Embedded Systems":
+        return bool(tech_lower & _EMBEDDED_TECH_LOWER) and bool(_EMBEDDED_TASK_RE.search(task_text))
+    if domain == "Multi-Agent Systems":
+        return bool(tech_lower & _MULTI_AGENT_TECH_LOWER) and bool(_MULTI_AGENT_TASK_RE.search(task_text))
+    if domain == "Speech Processing":
+        return bool(tech_lower & _SPEECH_TECH_LOWER) and bool(_SPEECH_TASK_RE.search(task_text))
+    return False
+
+
+def extract_projects(sections: dict[str, list[str]], *, infer_domain: bool = True) -> list[dict]:
     """Extract structured project entries from the Projects section without inventing details."""
     project_lines = sections.get('projects', [])
     if not project_lines:
@@ -4172,6 +5052,8 @@ def extract_projects(sections: dict[str, list[str]]) -> list[dict]:
         features_or_contributions: list[str] = []
         reported_results: list[str] = []
         quantitative_details: list[str] = []
+        project_domain: str | None = None
+        has_explicit_domain_meta = False
 
         for raw in block_lines:
             is_bullet = bool(_BULLET_PREFIX_RE.match(raw))
@@ -4179,16 +5061,35 @@ def extract_projects(sections: dict[str, list[str]]) -> list[dict]:
             if not cleaned:
                 continue
             if _PROJECT_META_LINE_RE.match(cleaned):
+                dom_m = re.match(r'^domain\s*:\s*(.+)$', cleaned, re.IGNORECASE)
+                if dom_m and dom_m.group(1).strip() and not has_explicit_domain_meta:
+                    project_domain = dom_m.group(1).strip()
+                    has_explicit_domain_meta = True
                 res_m = re.match(r'^(?:results?|outcome|impact)\s*:\s*(.+)$', cleaned, re.IGNORECASE)
                 if res_m and res_m.group(1).strip():
-                    reported_results.append(res_m.group(1).strip())
+                    res_val = res_m.group(1).strip()
+                    if _has_quantitative_metric_evidence(res_val):
+                        reported_results.append(res_val)
+                    else:
+                        features_or_contributions.append(res_val)
+                continue
+            if _PROJECT_META_HEADING_ONLY_RE.match(cleaned) or _GENERIC_PROJECT_SUBTITLE_RE.match(cleaned):
+                continue
+            if _is_project_date_only_line(cleaned):
                 continue
             if _is_domain_or_link_line(cleaned):
+                if not project_domain:
+                    subtitle_domain = _extract_standalone_domain_label(cleaned)
+                    if subtitle_domain:
+                        project_domain = subtitle_domain
                 continue
 
             cleaned_no_url = _PROJECT_URL_RE.sub('', cleaned).strip()
             if not cleaned_no_url:
                 continue
+            if _is_delimited_project_skill_line(cleaned_no_url) or _is_mixed_subtitle_tech_line(cleaned_no_url):
+                continue
+            cleaned_no_url = _strip_leading_skill_stack(cleaned_no_url)
 
             for qm in _QUANTITATIVE_DETAIL_RE.finditer(cleaned_no_url):
                 quantitative_details.append(qm.group(0).strip())
@@ -4213,6 +5114,13 @@ def extract_projects(sections: dict[str, list[str]]) -> list[dict]:
                 )
         if not description:
             description = _build_concise_project_description(project_name, deduped_features, deduped_results)
+        if infer_domain and not project_domain:
+            project_domain = _infer_project_domain(
+                technologies=technologies,
+                models_or_algorithms=models_or_algorithms,
+                description=description,
+                contributions=deduped_features + deduped_results,
+            )
 
         if not any([
             project_name,
@@ -4227,6 +5135,7 @@ def extract_projects(sections: dict[str, list[str]]) -> list[dict]:
 
         projects.append({
             'project_name': project_name,
+            'domain': project_domain,
             'description': description,
             'technologies': technologies,
             'models_or_algorithms': models_or_algorithms,
